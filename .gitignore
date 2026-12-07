@@ -1,0 +1,16 @@
+node_modules/
+dist/
+target/
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+.pqs-test/
+test-results/
+playwright-report/
+src-tauri/gen/
+*.sqlite*
+*.db*
+.upgrade-private/
+!artifacts/

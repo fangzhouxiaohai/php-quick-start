@@ -1,0 +1,77 @@
+{
+  "results": [
+    {
+      "test": "Native PHP detection",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Start requires the exact confirmed plan",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Nginx → PHP-FPM executes PHP and front-controller routes",
+      "status": "passed",
+      "detail": "8.4.28"
+    },
+    {
+      "test": "Static asset MIME type",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Sensitive project files are denied",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Manual stop releases the web port",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Scheduled PHP command uses project runtime",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Official MySQL install, initialization and project account creation",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Parameterized insert, Unicode and decimal result decoding",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Primary-key row update",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Primary-key row delete",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Version-matched mysqldump backup",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Database persists across project restart",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Acceptance run complete",
+      "status": "passed",
+      "detail": ""
+    }
+  ],
+  "tested_at": "2026-12-07T10:48:50.966261+00:00",
+  "host": "macOS-27.2.1-arm64-arm-64bit",
+  "scope": "Actual local PHP-FPM, Nginx and MySQL processes; public CA issuance not tested"
+}

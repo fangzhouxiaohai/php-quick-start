@@ -1,0 +1,12 @@
+* text=auto
+*.sh text eol=lf
+*.rs text eol=lf
+*.ts text eol=lf
+*.vue text eol=lf
+*.json text eol=lf
+*.png binary
+*.icns binary
+*.ico binary
+*.dmg binary
+# Preserve upstream license formatting verbatim.
+THIRD_PARTY_NOTICES.txt -whitespace

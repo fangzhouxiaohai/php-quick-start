@@ -40,6 +40,10 @@
 - Hyperf / Webman 等常驻进程专用适配、Apache 规则转换、全部框架 / 版本兼容矩阵。
 - Apple Developer ID 签名、公证；本机没有可用的开发者签名身份。
 
+## CI 构建与 Windows 安装检查
+
+2026-12-07，Windows、macOS、Ubuntu 22.04 / 24.04 核心测试与服务器构建通过，Windows / macOS / Ubuntu 桌面安装包构建通过。Windows runner 静默安装、应用进程与后端初始化、卸载检查通过。仍需真实用户环境下的 GUI 操作、各版本运行时安装和项目执行验收。链接与发行摘要见 [DELIVERY_REPORT.md](DELIVERY_REPORT.md)。
+
 ## 本版使用边界
 
 0.1.0 适合本机体验和受控环境测试，不能作为完整生产面板的最终验收版本。服务器当前使用同一低权限服务账号管理站点，尚未完成不同项目之间的 OS 级隔离。数据库、Redis 默认回环监听；远程面板必须使用受保护的管理入口。

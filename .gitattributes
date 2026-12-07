@@ -8,5 +8,6 @@
 *.icns binary
 *.ico binary
 *.dmg binary
+*.exe binary
 # Preserve upstream license formatting verbatim.
 THIRD_PARTY_NOTICES.txt -whitespace

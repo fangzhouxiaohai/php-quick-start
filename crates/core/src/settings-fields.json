@@ -1,0 +1,1900 @@
+{
+  "php": [
+    {
+      "key": "max_input_nesting_level",
+      "label": "输入数据嵌套深度",
+      "type": "number",
+      "default": "64",
+      "description": "限制表单与数组嵌套层数。",
+      "group": "运行限制",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "precision",
+      "label": "浮点数显示精度",
+      "type": "number",
+      "default": "14",
+      "description": "浮点数转换为字符串时使用的精度。",
+      "group": "运行限制",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "serialize_precision",
+      "label": "序列化浮点精度",
+      "type": "text",
+      "default": "-1",
+      "description": "-1 自动选择适合保留精度的位数。",
+      "group": "运行限制",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "output_buffering",
+      "label": "输出缓冲大小",
+      "type": "text",
+      "default": "4096",
+      "description": "0 关闭，整数表示缓冲字节数。",
+      "group": "运行限制",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "implicit_flush",
+      "label": "立即刷新输出",
+      "type": "boolean",
+      "default": "0",
+      "description": "每次输出后立即刷新，可能降低性能。",
+      "group": "运行限制",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "zlib.output_compression",
+      "label": "启用压缩输出",
+      "type": "boolean",
+      "default": "0",
+      "description": "使用 zlib 压缩网页响应，需要 zlib 扩展。",
+      "group": "运行限制",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "default_charset",
+      "label": "默认字符集",
+      "type": "text",
+      "default": "UTF-8",
+      "description": "用于默认响应和字符串处理。",
+      "group": "运行限制",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "display_startup_errors",
+      "label": "显示启动错误",
+      "type": "boolean",
+      "default": "0",
+      "description": "是否输出 PHP 启动阶段的错误。",
+      "group": "错误与日志",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "html_errors",
+      "label": "格式化网页错误",
+      "type": "boolean",
+      "default": "0",
+      "description": "错误消息是否包含 HTML。",
+      "group": "错误与日志",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "error_log",
+      "label": "错误日志文件",
+      "type": "text",
+      "default": "",
+      "description": "留空使用服务默认日志位置。",
+      "group": "错误与日志",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "ignore_repeated_errors",
+      "label": "忽略重复错误",
+      "type": "boolean",
+      "default": "0",
+      "description": "避免重复记录相同错误。",
+      "group": "错误与日志",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "report_memleaks",
+      "label": "报告内存泄漏",
+      "type": "boolean",
+      "default": "1",
+      "description": "调试构建支持时报告内存泄漏。",
+      "group": "错误与日志",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "upload_tmp_dir",
+      "label": "上传临时目录",
+      "type": "text",
+      "default": "",
+      "description": "留空使用系统临时目录。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "sys_temp_dir",
+      "label": "系统临时目录",
+      "type": "text",
+      "default": "",
+      "description": "PHP 创建临时文件的目录。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "include_path",
+      "label": "脚本包含搜索目录",
+      "type": "text",
+      "default": "",
+      "description": "使用系统路径分隔符分隔目录。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "open_basedir",
+      "label": "允许访问的目录",
+      "type": "text",
+      "default": "",
+      "description": "限制 PHP 文件操作范围，留空不额外限制。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "default_socket_timeout",
+      "label": "网络连接默认超时（秒）",
+      "type": "number",
+      "default": "60",
+      "description": "文件流网络操作的默认超时。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "user_agent",
+      "label": "网络请求用户代理",
+      "type": "text",
+      "default": "",
+      "description": "PHP HTTP 流发送的用户代理。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "realpath_cache_size",
+      "label": "真实路径缓存大小",
+      "type": "size",
+      "default": "4096K",
+      "description": "缓存解析后的文件路径。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "realpath_cache_ttl",
+      "label": "真实路径缓存时间（秒）",
+      "type": "number",
+      "default": "120",
+      "description": "路径缓存有效时间。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "allow_url_include",
+      "label": "允许远程脚本包含",
+      "type": "boolean",
+      "default": "0",
+      "description": "允许 include 访问远程网址，通常保持关闭。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "auto_prepend_file",
+      "label": "请求前置脚本",
+      "type": "text",
+      "default": "",
+      "description": "每次 PHP 请求执行前加载的脚本。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "auto_append_file",
+      "label": "请求后置脚本",
+      "type": "text",
+      "default": "",
+      "description": "主脚本结束后加载的脚本。",
+      "group": "文件与网络",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "disable_functions",
+      "label": "禁用函数列表",
+      "type": "text",
+      "default": "",
+      "description": "使用英文逗号分隔函数名称。",
+      "group": "安全",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "cgi.fix_pathinfo",
+      "label": "修正 CGI 路径信息",
+      "type": "boolean",
+      "default": "0",
+      "description": "控制 FastCGI 对路径信息的处理。",
+      "group": "安全",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "cgi.force_redirect",
+      "label": "强制 CGI 重定向检查",
+      "type": "boolean",
+      "default": "1",
+      "description": "CGI 安全检查，由服务器运行方式决定。",
+      "group": "安全",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "request_order",
+      "label": "请求变量读取顺序",
+      "type": "text",
+      "default": "GP",
+      "description": "G 查询参数、P 表单、C Cookie。",
+      "group": "安全",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "variables_order",
+      "label": "全局变量读取顺序",
+      "type": "text",
+      "default": "GPCS",
+      "description": "环境、查询、表单、Cookie 和服务器变量顺序。",
+      "group": "安全",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "session.name",
+      "label": "会话凭据名称",
+      "type": "text",
+      "default": "PHPSESSID",
+      "description": "会话 Cookie 使用的名称。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "session.save_handler",
+      "label": "会话存储驱动",
+      "type": "text",
+      "default": "files",
+      "description": "需要实际可用的会话驱动。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "session.save_path",
+      "label": "会话存储位置",
+      "type": "text",
+      "default": "",
+      "description": "文件目录或驱动连接地址。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "session.gc_maxlifetime",
+      "label": "会话有效时间（秒）",
+      "type": "number",
+      "default": "1440",
+      "description": "服务器回收会话数据的时间阈值。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "session.gc_probability",
+      "label": "会话回收概率分子",
+      "type": "number",
+      "default": "1",
+      "description": "与分母共同确定垃圾回收触发概率。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "session.gc_divisor",
+      "label": "会话回收概率分母",
+      "type": "number",
+      "default": "1000",
+      "description": "必须大于零。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "session.cookie_lifetime",
+      "label": "会话凭据有效时间（秒）",
+      "type": "number",
+      "default": "0",
+      "description": "0 表示浏览器会话期间有效。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "session.cookie_path",
+      "label": "会话凭据路径",
+      "type": "text",
+      "default": "/",
+      "description": "Cookie 生效的网站路径。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "session.cookie_domain",
+      "label": "会话凭据域名",
+      "type": "text",
+      "default": "",
+      "description": "留空使用当前主机。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "session.cookie_secure",
+      "label": "仅通过 HTTPS 发送会话凭据",
+      "type": "boolean",
+      "default": "0",
+      "description": "开启后 HTTP 请求不会携带会话 Cookie。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "session.use_strict_mode",
+      "label": "严格会话模式",
+      "type": "boolean",
+      "default": "1",
+      "description": "拒绝未初始化的会话标识。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "session.use_only_cookies",
+      "label": "仅使用 Cookie 传递会话",
+      "type": "boolean",
+      "default": "1",
+      "description": "避免在网址中传递会话标识。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "session.use_trans_sid",
+      "label": "在网址中传递会话",
+      "type": "boolean",
+      "default": "0",
+      "description": "通常保持关闭，避免泄露会话标识。",
+      "group": "会话与 Cookie",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "opcache.enable_cli",
+      "label": "命令行编译缓存",
+      "type": "boolean",
+      "default": "0",
+      "description": "为 CLI 执行启用 OPcache。",
+      "group": "性能",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "opcache.interned_strings_buffer",
+      "label": "共享字符串缓存（兆字节）",
+      "type": "number",
+      "default": "8",
+      "description": "存储重复字符串的共享内存。",
+      "group": "性能",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "opcache.max_accelerated_files",
+      "label": "缓存脚本数量上限",
+      "type": "number",
+      "default": "10000",
+      "description": "编译缓存可容纳的脚本数量。",
+      "group": "性能",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "opcache.validate_timestamps",
+      "label": "检查脚本修改时间",
+      "type": "boolean",
+      "default": "1",
+      "description": "关闭后更新代码需要重启或清空缓存。",
+      "group": "性能",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "opcache.revalidate_freq",
+      "label": "修改检查间隔（秒）",
+      "type": "number",
+      "default": "2",
+      "description": "检查脚本更新的间隔。",
+      "group": "性能",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "opcache.save_comments",
+      "label": "保留脚本注释",
+      "type": "boolean",
+      "default": "1",
+      "description": "部分注解框架需要保留注释。",
+      "group": "性能",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "opcache.jit",
+      "label": "即时编译模式",
+      "type": "text",
+      "default": "disable",
+      "description": "按 PHP 版本填写支持的 JIT 模式。",
+      "group": "性能",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "opcache.jit_buffer_size",
+      "label": "即时编译缓冲区",
+      "type": "size",
+      "default": "0",
+      "description": "JIT 缓冲内存，0 表示不分配。",
+      "group": "性能",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "mysqli.default_port",
+      "label": "MySQL 默认端口",
+      "type": "number",
+      "default": "3306",
+      "description": "mysqli 未指定端口时使用。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "mysqli.default_socket",
+      "label": "MySQL 默认套接字",
+      "type": "text",
+      "default": "",
+      "description": "mysqli 默认本地套接字。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "mysqli.max_persistent",
+      "label": "MySQL 持久连接上限",
+      "type": "text",
+      "default": "-1",
+      "description": "-1 表示不限制。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "mysqli.allow_persistent",
+      "label": "允许 MySQL 持久连接",
+      "type": "boolean",
+      "default": "1",
+      "description": "是否允许持久连接。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "pdo_mysql.default_socket",
+      "label": "PDO 默认套接字",
+      "type": "text",
+      "default": "",
+      "description": "PDO MySQL 的本地套接字。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "curl.cainfo",
+      "label": "网络请求 CA 证书文件",
+      "type": "text",
+      "default": "",
+      "description": "cURL 验证 TLS 使用的证书文件。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "openssl.cafile",
+      "label": "安全连接 CA 证书文件",
+      "type": "text",
+      "default": "",
+      "description": "OpenSSL 验证使用的证书文件。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "openssl.capath",
+      "label": "安全连接 CA 证书目录",
+      "type": "text",
+      "default": "",
+      "description": "包含可信 CA 证书的目录。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "mbstring.language",
+      "label": "多字节语言设置",
+      "type": "text",
+      "default": "neutral",
+      "description": "影响多字节字符处理默认值。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "mbstring.detect_order",
+      "label": "字符编码检测顺序",
+      "type": "text",
+      "default": "auto",
+      "description": "使用英文逗号分隔编码名称。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "pcre.backtrack_limit",
+      "label": "正则回溯次数上限",
+      "type": "number",
+      "default": "1000000",
+      "description": "限制正则匹配资源消耗。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "pcre.recursion_limit",
+      "label": "正则递归次数上限",
+      "type": "number",
+      "default": "100000",
+      "description": "限制正则递归深度。",
+      "group": "扩展参数",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    }
+  ],
+  "php-fpm": [
+    {
+      "key": "pm",
+      "label": "进程管理模式",
+      "type": "select",
+      "default": "ondemand",
+      "description": "支持 static、dynamic、ondemand。",
+      "group": "进程池",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "ondemand",
+          "label": "按需创建"
+        },
+        {
+          "value": "dynamic",
+          "label": "动态调整"
+        },
+        {
+          "value": "static",
+          "label": "固定进程数"
+        }
+      ]
+    },
+    {
+      "key": "pm.max_children",
+      "label": "子进程数量上限",
+      "type": "number",
+      "default": "4",
+      "description": "同时可处理的请求数量上限。",
+      "group": "进程池",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "pm.start_servers",
+      "label": "启动进程数",
+      "type": "number",
+      "default": "2",
+      "description": "仅 dynamic 模式使用。",
+      "group": "进程池",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "pm.min_spare_servers",
+      "label": "最少空闲进程数",
+      "type": "number",
+      "default": "1",
+      "description": "仅 dynamic 模式使用。",
+      "group": "进程池",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "pm.max_spare_servers",
+      "label": "最多空闲进程数",
+      "type": "number",
+      "default": "3",
+      "description": "仅 dynamic 模式使用。",
+      "group": "进程池",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "pm.max_requests",
+      "label": "每进程请求数量",
+      "type": "number",
+      "default": "0",
+      "description": "0 表示不按请求数回收。",
+      "group": "进程池",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "pm.process_idle_timeout",
+      "label": "空闲进程回收时间",
+      "type": "text",
+      "default": "10s",
+      "description": "仅 ondemand 模式使用。",
+      "group": "进程池",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "request_terminate_timeout",
+      "label": "请求终止超时",
+      "type": "text",
+      "default": "0",
+      "description": "0 表示关闭超时终止。",
+      "group": "进程池",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "request_slowlog_timeout",
+      "label": "慢请求时间阈值",
+      "type": "text",
+      "default": "0",
+      "description": "超过阈值写入慢日志，0 关闭。",
+      "group": "进程池",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "catch_workers_output",
+      "label": "收集工作进程输出",
+      "type": "select",
+      "default": "yes",
+      "description": "将工作进程输出写入主错误日志。",
+      "group": "进程池",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "yes",
+          "label": "开启"
+        },
+        {
+          "value": "no",
+          "label": "关闭"
+        }
+      ]
+    }
+  ],
+  "nginx": [
+    {
+      "key": "worker_processes",
+      "label": "工作进程数量",
+      "type": "text",
+      "default": "1",
+      "description": "可以填写正整数或 auto。",
+      "group": "进程与连接",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "worker_connections",
+      "label": "每进程连接上限",
+      "type": "number",
+      "default": "512",
+      "description": "每个工作进程同时处理的连接数。",
+      "group": "进程与连接",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "keepalive_timeout",
+      "label": "长连接保留时间",
+      "type": "text",
+      "default": "65s",
+      "description": "空闲长连接关闭前的等待时间。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "keepalive_requests",
+      "label": "长连接请求数量",
+      "type": "number",
+      "default": "1000",
+      "description": "一个连接最多处理的请求数。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "client_max_body_size",
+      "label": "请求体大小上限",
+      "type": "size",
+      "default": "128M",
+      "description": "限制上传及请求总大小。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "client_header_timeout",
+      "label": "请求头读取超时",
+      "type": "text",
+      "default": "60s",
+      "description": "客户端发送请求头的时限。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "client_body_timeout",
+      "label": "请求体读取超时",
+      "type": "text",
+      "default": "60s",
+      "description": "读取请求体相邻操作间的时限。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "send_timeout",
+      "label": "响应发送超时",
+      "type": "text",
+      "default": "60s",
+      "description": "向客户端发送响应的超时。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "sendfile",
+      "label": "启用高效文件传输",
+      "type": "select",
+      "default": "on",
+      "description": "支持时使用系统文件传输。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "on",
+          "label": "开启"
+        },
+        {
+          "value": "off",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "tcp_nopush",
+      "label": "合并网络数据包",
+      "type": "select",
+      "default": "off",
+      "description": "减少文件传输的数据包数量。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "on",
+          "label": "开启"
+        },
+        {
+          "value": "off",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "tcp_nodelay",
+      "label": "及时发送小数据包",
+      "type": "select",
+      "default": "on",
+      "description": "改善交互请求延迟。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "on",
+          "label": "开启"
+        },
+        {
+          "value": "off",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "default_type",
+      "label": "默认响应类型",
+      "type": "text",
+      "default": "application/octet-stream",
+      "description": "无法判断文件类型时使用。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "charset",
+      "label": "默认字符集",
+      "type": "text",
+      "default": "off",
+      "description": "off 表示不统一添加字符集。",
+      "group": "请求与性能",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "gzip",
+      "label": "启用响应压缩",
+      "type": "select",
+      "default": "off",
+      "description": "仅压缩适合的响应类型。",
+      "group": "压缩与缓存",
+      "context": "http",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "on",
+          "label": "开启"
+        },
+        {
+          "value": "off",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "gzip_comp_level",
+      "label": "压缩级别",
+      "type": "number",
+      "default": "1",
+      "description": "取值 1 到 9。",
+      "group": "压缩与缓存",
+      "context": "http",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "gzip_min_length",
+      "label": "最小压缩字节数",
+      "type": "number",
+      "default": "20",
+      "description": "小于阈值的响应不压缩。",
+      "group": "压缩与缓存",
+      "context": "http",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "gzip_vary",
+      "label": "缓存区分压缩响应",
+      "type": "select",
+      "default": "off",
+      "description": "发送 Vary 响应头。",
+      "group": "压缩与缓存",
+      "context": "http",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "on",
+          "label": "开启"
+        },
+        {
+          "value": "off",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "gzip_types",
+      "label": "额外压缩类型",
+      "type": "text",
+      "default": "text/css application/javascript application/json",
+      "description": "使用空格分隔 MIME 类型。",
+      "group": "压缩与缓存",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "open_file_cache",
+      "label": "文件缓存设置",
+      "type": "text",
+      "default": "off",
+      "description": "off 或 max=数量 inactive=时间。",
+      "group": "压缩与缓存",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "fastcgi_connect_timeout",
+      "label": "PHP 连接超时",
+      "type": "text",
+      "default": "60s",
+      "description": "连接 FastCGI 的等待时间。",
+      "group": "PHP 与代理",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "fastcgi_read_timeout",
+      "label": "PHP 响应超时",
+      "type": "text",
+      "default": "60s",
+      "description": "等待 PHP 响应数据的超时。",
+      "group": "PHP 与代理",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "fastcgi_send_timeout",
+      "label": "PHP 发送超时",
+      "type": "text",
+      "default": "60s",
+      "description": "向 PHP 发送请求的超时。",
+      "group": "PHP 与代理",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "fastcgi_buffer_size",
+      "label": "PHP 首段响应缓冲",
+      "type": "size",
+      "default": "16K",
+      "description": "接收 FastCGI 响应头的缓冲大小。",
+      "group": "PHP 与代理",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "proxy_connect_timeout",
+      "label": "代理连接超时",
+      "type": "text",
+      "default": "60s",
+      "description": "连接上游服务的等待时间。",
+      "group": "PHP 与代理",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "proxy_read_timeout",
+      "label": "代理读取超时",
+      "type": "text",
+      "default": "60s",
+      "description": "等待代理上游响应的超时。",
+      "group": "PHP 与代理",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "proxy_send_timeout",
+      "label": "代理发送超时",
+      "type": "text",
+      "default": "60s",
+      "description": "向上游发送请求的超时。",
+      "group": "PHP 与代理",
+      "context": "http",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "proxy_buffering",
+      "label": "缓存代理响应",
+      "type": "select",
+      "default": "on",
+      "description": "off 适合部分流式响应。",
+      "group": "PHP 与代理",
+      "context": "http",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "on",
+          "label": "开启"
+        },
+        {
+          "value": "off",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "server_tokens",
+      "label": "显示服务器版本",
+      "type": "select",
+      "default": "off",
+      "description": "控制是否公开 Nginx 版本。",
+      "group": "PHP 与代理",
+      "context": "http",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "on",
+          "label": "开启"
+        },
+        {
+          "value": "off",
+          "label": "关闭"
+        }
+      ]
+    }
+  ],
+  "mysql": [
+    {
+      "key": "max_connections",
+      "label": "最大连接数",
+      "type": "number",
+      "default": "151",
+      "description": "同时连接到实例的客户端数量。",
+      "group": "连接与资源",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "connect_timeout",
+      "label": "连接握手超时（秒）",
+      "type": "number",
+      "default": "10",
+      "description": "等待客户端握手数据的时间。",
+      "group": "连接与资源",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "wait_timeout",
+      "label": "普通连接空闲超时（秒）",
+      "type": "number",
+      "default": "28800",
+      "description": "非交互连接空闲关闭时限。",
+      "group": "连接与资源",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "interactive_timeout",
+      "label": "交互连接空闲超时（秒）",
+      "type": "number",
+      "default": "28800",
+      "description": "交互客户端空闲关闭时限。",
+      "group": "连接与资源",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "max_allowed_packet",
+      "label": "最大通信数据包",
+      "type": "size",
+      "default": "64M",
+      "description": "单个通信包的最大大小。",
+      "group": "连接与资源",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "thread_cache_size",
+      "label": "线程缓存数量",
+      "type": "number",
+      "default": "9",
+      "description": "保留可重用连接线程数量。",
+      "group": "连接与资源",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "table_open_cache",
+      "label": "打开表缓存数量",
+      "type": "number",
+      "default": "4000",
+      "description": "缓存已打开的表。",
+      "group": "连接与资源",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "tmp_table_size",
+      "label": "内存临时表上限",
+      "type": "size",
+      "default": "16M",
+      "description": "内存临时表大小限制。",
+      "group": "连接与资源",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "max_heap_table_size",
+      "label": "内存表大小上限",
+      "type": "size",
+      "default": "16M",
+      "description": "MEMORY 表最大容量。",
+      "group": "连接与资源",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "character-set-server",
+      "label": "服务器默认字符集",
+      "type": "text",
+      "default": "utf8mb4",
+      "description": "创建对象时使用的默认字符集。",
+      "group": "字符与兼容",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "collation-server",
+      "label": "服务器默认排序规则",
+      "type": "text",
+      "default": "utf8mb4_unicode_ci",
+      "description": "需与所选字符集兼容。",
+      "group": "字符与兼容",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "sql_mode",
+      "label": "SQL 执行模式",
+      "type": "text",
+      "default": "STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION",
+      "description": "英文逗号分隔，按版本支持项设置。",
+      "group": "字符与兼容",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "default-time-zone",
+      "label": "默认时区",
+      "type": "text",
+      "default": "+08:00",
+      "description": "实例会话默认时区。",
+      "group": "字符与兼容",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "local-infile",
+      "label": "允许客户端本地文件导入",
+      "type": "select",
+      "default": "0",
+      "description": "0 关闭，1 开启。",
+      "group": "字符与兼容",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647,
+      "options": [
+        {
+          "value": "1",
+          "label": "开启"
+        },
+        {
+          "value": "0",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "innodb_buffer_pool_size",
+      "label": "数据缓冲池大小",
+      "type": "size",
+      "default": "128M",
+      "description": "缓存 InnoDB 表和索引。",
+      "group": "事务与性能",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "innodb_flush_log_at_trx_commit",
+      "label": "事务日志刷盘策略",
+      "type": "select",
+      "default": "1",
+      "description": "0、1 或 2，影响持久性与性能。",
+      "group": "事务与性能",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647,
+      "options": [
+        {
+          "value": "0",
+          "label": "每秒写入并刷盘"
+        },
+        {
+          "value": "1",
+          "label": "每次提交写入并刷盘"
+        },
+        {
+          "value": "2",
+          "label": "每次提交写入，每秒刷盘"
+        }
+      ]
+    },
+    {
+      "key": "innodb_lock_wait_timeout",
+      "label": "事务锁等待超时（秒）",
+      "type": "number",
+      "default": "50",
+      "description": "等待行锁的时间上限。",
+      "group": "事务与性能",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "innodb_io_capacity",
+      "label": "后台磁盘处理能力",
+      "type": "number",
+      "default": "200",
+      "description": "估计磁盘每秒 I/O 能力。",
+      "group": "事务与性能",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "innodb_file_per_table",
+      "label": "每表独立表空间",
+      "type": "select",
+      "default": "1",
+      "description": "新表是否使用独立表空间。",
+      "group": "事务与性能",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647,
+      "options": [
+        {
+          "value": "1",
+          "label": "开启"
+        },
+        {
+          "value": "0",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "sync_binlog",
+      "label": "二进制日志刷盘间隔",
+      "type": "number",
+      "default": "1",
+      "description": "0 表示由操作系统决定。",
+      "group": "事务与性能",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "slow_query_log",
+      "label": "启用慢查询日志",
+      "type": "select",
+      "default": "0",
+      "description": "0 关闭，1 开启。",
+      "group": "日志与复制",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647,
+      "options": [
+        {
+          "value": "1",
+          "label": "开启"
+        },
+        {
+          "value": "0",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "long_query_time",
+      "label": "慢查询时间阈值（秒）",
+      "type": "text",
+      "default": "10",
+      "description": "允许非负小数。",
+      "group": "日志与复制",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "general_log",
+      "label": "启用通用查询日志",
+      "type": "select",
+      "default": "0",
+      "description": "可能产生大量日志。",
+      "group": "日志与复制",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647,
+      "options": [
+        {
+          "value": "1",
+          "label": "开启"
+        },
+        {
+          "value": "0",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "log_output",
+      "label": "查询日志输出位置",
+      "type": "select",
+      "default": "FILE",
+      "description": "FILE、TABLE 或 NONE。",
+      "group": "日志与复制",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "FILE",
+          "label": "文件"
+        },
+        {
+          "value": "TABLE",
+          "label": "数据库表"
+        },
+        {
+          "value": "NONE",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "server-id",
+      "label": "复制实例标识",
+      "type": "number",
+      "default": "1",
+      "description": "复制拓扑中需要唯一。",
+      "group": "日志与复制",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "read_only",
+      "label": "实例只读",
+      "type": "select",
+      "default": "0",
+      "description": "限制普通账号写入。",
+      "group": "日志与复制",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647,
+      "options": [
+        {
+          "value": "1",
+          "label": "开启"
+        },
+        {
+          "value": "0",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "super_read_only",
+      "label": "增强只读",
+      "type": "select",
+      "default": "0",
+      "description": "进一步限制高权限账号写入。",
+      "group": "日志与复制",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647,
+      "options": [
+        {
+          "value": "1",
+          "label": "开启"
+        },
+        {
+          "value": "0",
+          "label": "关闭"
+        }
+      ]
+    }
+  ],
+  "redis": [
+    {
+      "key": "timeout",
+      "label": "空闲连接超时（秒）",
+      "type": "number",
+      "default": "0",
+      "description": "0 表示不主动关闭空闲连接。",
+      "group": "连接与内存",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "tcp-keepalive",
+      "label": "连接保活时间（秒）",
+      "type": "number",
+      "default": "300",
+      "description": "检测失效连接的时间。",
+      "group": "连接与内存",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "maxclients",
+      "label": "客户端连接上限",
+      "type": "number",
+      "default": "10000",
+      "description": "同时连接的客户端数量上限。",
+      "group": "连接与内存",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "maxmemory",
+      "label": "内存使用上限",
+      "type": "size",
+      "default": "0",
+      "description": "0 表示不设置内存限制。",
+      "group": "连接与内存",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "maxmemory-policy",
+      "label": "内存淘汰策略",
+      "type": "select",
+      "default": "noeviction",
+      "description": "按实例版本选择支持的淘汰策略。",
+      "group": "连接与内存",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "noeviction",
+          "label": "不淘汰，内存不足时拒绝写入"
+        },
+        {
+          "value": "allkeys-lru",
+          "label": "全部键：最近最少使用"
+        },
+        {
+          "value": "allkeys-lfu",
+          "label": "全部键：使用频率最低"
+        },
+        {
+          "value": "volatile-lru",
+          "label": "有过期时间的键：最近最少使用"
+        },
+        {
+          "value": "volatile-lfu",
+          "label": "有过期时间的键：使用频率最低"
+        },
+        {
+          "value": "allkeys-random",
+          "label": "全部键：随机淘汰"
+        },
+        {
+          "value": "volatile-random",
+          "label": "有过期时间的键：随机淘汰"
+        },
+        {
+          "value": "volatile-ttl",
+          "label": "优先淘汰即将过期的键"
+        }
+      ]
+    },
+    {
+      "key": "maxmemory-samples",
+      "label": "淘汰采样数量",
+      "type": "number",
+      "default": "5",
+      "description": "更高取值增加精确度及 CPU 消耗。",
+      "group": "连接与内存",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "databases",
+      "label": "逻辑数据库数量",
+      "type": "number",
+      "default": "16",
+      "description": "修改前需确认现有数据库使用情况。",
+      "group": "连接与内存",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "save",
+      "label": "快照保存条件",
+      "type": "text",
+      "default": "3600 1 300 100 60 10000",
+      "description": "成对填写秒数与修改次数，空值表示关闭定时快照。",
+      "group": "持久化",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "stop-writes-on-bgsave-error",
+      "label": "快照失败停止写入",
+      "type": "select",
+      "default": "yes",
+      "description": "避免在持久化异常时继续写入。",
+      "group": "持久化",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "yes",
+          "label": "开启"
+        },
+        {
+          "value": "no",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "rdbcompression",
+      "label": "压缩快照文件",
+      "type": "select",
+      "default": "yes",
+      "description": "降低快照占用空间。",
+      "group": "持久化",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "yes",
+          "label": "开启"
+        },
+        {
+          "value": "no",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "rdbchecksum",
+      "label": "快照完整性校验",
+      "type": "select",
+      "default": "yes",
+      "description": "保存和加载快照时进行校验。",
+      "group": "持久化",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "yes",
+          "label": "开启"
+        },
+        {
+          "value": "no",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "appendonly",
+      "label": "启用追加日志",
+      "type": "select",
+      "default": "no",
+      "description": "启用前确认已有数据和持久化策略。",
+      "group": "持久化",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "yes",
+          "label": "开启"
+        },
+        {
+          "value": "no",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "appendfsync",
+      "label": "追加日志刷盘策略",
+      "type": "select",
+      "default": "everysec",
+      "description": "always、everysec 或 no。",
+      "group": "持久化",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "always",
+          "label": "每次写入都刷盘"
+        },
+        {
+          "value": "everysec",
+          "label": "每秒刷盘"
+        },
+        {
+          "value": "no",
+          "label": "由操作系统决定"
+        }
+      ]
+    },
+    {
+      "key": "auto-aof-rewrite-percentage",
+      "label": "追加日志重写增长比例",
+      "type": "number",
+      "default": "100",
+      "description": "相对于上次大小的增长百分比。",
+      "group": "持久化",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "auto-aof-rewrite-min-size",
+      "label": "追加日志最小重写大小",
+      "type": "size",
+      "default": "64M",
+      "description": "达到此大小后才触发自动重写。",
+      "group": "持久化",
+      "context": "",
+      "activation": "重启服务后生效"
+    },
+    {
+      "key": "no-appendfsync-on-rewrite",
+      "label": "重写期间跳过刷盘",
+      "type": "select",
+      "default": "no",
+      "description": "影响持久性与磁盘负载。",
+      "group": "持久化",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "yes",
+          "label": "开启"
+        },
+        {
+          "value": "no",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "aof-load-truncated",
+      "label": "允许加载截断追加日志",
+      "type": "select",
+      "default": "yes",
+      "description": "处理意外关闭留下的不完整末尾。",
+      "group": "持久化",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "yes",
+          "label": "开启"
+        },
+        {
+          "value": "no",
+          "label": "关闭"
+        }
+      ]
+    },
+    {
+      "key": "loglevel",
+      "label": "日志级别",
+      "type": "select",
+      "default": "notice",
+      "description": "debug、verbose、notice 或 warning。",
+      "group": "日志与诊断",
+      "context": "",
+      "activation": "重启服务后生效",
+      "options": [
+        {
+          "value": "debug",
+          "label": "调试"
+        },
+        {
+          "value": "verbose",
+          "label": "详细"
+        },
+        {
+          "value": "notice",
+          "label": "常规"
+        },
+        {
+          "value": "warning",
+          "label": "仅警告"
+        }
+      ]
+    },
+    {
+      "key": "slowlog-log-slower-than",
+      "label": "慢命令阈值（微秒）",
+      "type": "number",
+      "default": "10000",
+      "description": "0 记录所有命令。",
+      "group": "日志与诊断",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "slowlog-max-len",
+      "label": "慢日志记录条数",
+      "type": "number",
+      "default": "128",
+      "description": "保留最近的慢命令数量。",
+      "group": "日志与诊断",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "latency-monitor-threshold",
+      "label": "延迟监控阈值（毫秒）",
+      "type": "number",
+      "default": "0",
+      "description": "0 关闭延迟监控。",
+      "group": "日志与诊断",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    },
+    {
+      "key": "hz",
+      "label": "后台任务频率",
+      "type": "number",
+      "default": "10",
+      "description": "后台周期性任务每秒执行次数。",
+      "group": "日志与诊断",
+      "context": "",
+      "activation": "重启服务后生效",
+      "min": 0,
+      "max": 2147483647
+    }
+  ]
+}

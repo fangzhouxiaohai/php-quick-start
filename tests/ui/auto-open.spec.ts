@@ -11,9 +11,8 @@ async function pureProject(page:any,suffix:string){
 }
 test('pure PHP automatically opens its page after a background start exactly once',async({page,context})=>{
   const p=await pureProject(page,'pure');
-  const row=page.locator('.project-row').filter({hasText:p.name});await row.getByRole('button',{name:'启动',exact:true}).click();
-  const popup=page.waitForEvent('popup');await page.getByRole('button',{name:/确认.*启动/}).click();const preview=await popup;
-  await page.getByRole('button',{name:'后台运行',exact:true}).click();
+  const row=page.locator('.project-row').filter({hasText:p.name});const popup=page.waitForEvent('popup');await row.getByRole('button',{name:'启动',exact:true}).click();const preview=await popup;
+  await expect(page.getByRole('heading',{name:'确认环境与启动方案'})).toHaveCount(0);
   await expect(preview).toHaveURL(`http://127.0.0.1:${p.port}/`,{timeout:18000});await expect(preview.getByText('AUTO_BROWSER_PHP',{exact:true})).toBeVisible();
   await page.waitForTimeout(1800);expect(context.pages().filter(tab=>tab.url()===preview.url())).toHaveLength(1);
   await preview.close();await page.request.post(`/api/projects/${p.id}/stop`,{data:{}});await page.request.delete(`/api/projects/${p.id}`);
@@ -21,14 +20,13 @@ test('pure PHP automatically opens its page after a background start exactly onc
 test('separated workspace automatically opens the frontend instead of the PHP backend',async({page})=>{
   test.setTimeout(45000);test.skip(!existsSync('.pqs-test/workspace-under-test.json'),'Requires real workspace');const fixture=JSON.parse(readFileSync('.pqs-test/workspace-under-test.json','utf8'));
   await page.request.post(`/api/projects/${fixture.id}/stop`,{data:{}});
-  const row=page.locator('.project-row').filter({hasText:'RuoYi 前后端集成验收'});await row.getByRole('button',{name:'启动',exact:true}).click();
-  const popup=page.waitForEvent('popup');await page.getByRole('button',{name:/确认.*启动/}).click();const preview=await popup;
-  await page.getByRole('button',{name:'后台运行',exact:true}).click();await expect(preview).toHaveURL(new RegExp(`127\\.0\\.0\\.1:${fixture.frontend_port}/`),{timeout:30000});await expect(preview.getByPlaceholder('账号',{exact:true})).toBeVisible();
+  const row=page.locator('.project-row').filter({hasText:'RuoYi 前后端集成验收'});const popup=page.waitForEvent('popup');await row.getByRole('button',{name:'启动',exact:true}).click();const preview=await popup;
+  await expect(page.getByRole('heading',{name:'确认环境与启动方案'})).toHaveCount(0);await expect(preview).toHaveURL(new RegExp(`127\\.0\\.0\\.1:${fixture.frontend_port}/`),{timeout:30000});await expect(preview.getByPlaceholder('账号',{exact:true})).toBeVisible();
   expect(new URL(preview.url()).port).not.toBe(String(fixture.backend_port));await preview.close();await page.request.post(`/api/projects/${fixture.id}/stop`,{data:{}});
 });
 test('failed startup closes the reserved preview and never opens a result page',async({page})=>{
-  const p=await pureProject(page,'failure');const row=page.locator('.project-row').filter({hasText:p.name});await row.getByRole('button',{name:'启动',exact:true}).click();
+  const p=await pureProject(page,'failure');const row=page.locator('.project-row').filter({hasText:p.name});
   const blocker=createServer();await new Promise<void>(resolve=>blocker.listen(p.port,'127.0.0.1',resolve));
-  try{const popup=page.waitForEvent('popup');await page.getByRole('button',{name:/确认.*启动/}).click();const preview=await popup;await expect.poll(()=>preview.isClosed()).toBeTruthy();await expect(page.getByText(/端口 .* 已被占用/)).toBeVisible();}
+  try{const popup=page.waitForEvent('popup');await row.getByRole('button',{name:'启动',exact:true}).click();const preview=await popup;await expect.poll(()=>preview.isClosed()).toBeTruthy();const tasks=await (await page.request.get('/api/overview')).json();const t=[...tasks.tasks].reverse().find((t:any)=>t.name===`启动 ${p.name}`);expect(t.status).toBe('failed');}
   finally{await new Promise<void>(resolve=>blocker.close(()=>resolve()));await page.request.delete(`/api/projects/${p.id}`);}
 });

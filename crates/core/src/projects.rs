@@ -10,15 +10,40 @@ use sha2::{Digest, Sha256};
 use std::{path::Path, process::Stdio};
 use tokio::{net::TcpStream, process::Command};
 
+fn effective_php(p: &Project) -> String {
+    let legacy =
+        detect::read_small(&Path::new(&p.path).join("app/modules/auth/service/CaptchaService.php"))
+            .is_some_and(|code| code.contains("imagedestroy(") && code.contains("ob_start("));
+    if p.deprecation_compatibility
+        && p.framework == "ThinkPHP"
+        && detect::version_tuple(&p.php) >= (8, 5, 0)
+        && legacy
+    {
+        "8.4".into()
+    } else {
+        p.php.clone()
+    }
+}
+
 pub async fn plan(s: &State, p: &Project) -> Result<Value> {
     detect::validate(p)?;
+    crate::rewrite::validate(p)?;
     crate::workspace::validate(p)?;
     let mut inspected = p.clone();
+    let requested_php = p.php.clone();
+    inspected.php = effective_php(p);
     let fresh = detect::scan(Path::new(&p.path))?;
     let recommended = fresh.php.clone();
     inspected.detected = fresh.detected;
     let p = &inspected;
-    let installed = runtime::discover(s).await?;
+    let installed = runtime::discover(s)
+        .await?
+        .into_iter()
+        .filter(|r| {
+            Path::new(&r.bin).is_file()
+                && (r.component != "node" || runtime::node_npm_cli(Path::new(&r.bin)).is_some())
+        })
+        .collect::<Vec<_>>();
     let mut components = vec![("php", p.php.as_str()), ("nginx", p.nginx.as_str())];
     if p.needs_mysql && p.database_mode != "external" {
         components.push(("mysql", &p.mysql));
@@ -91,6 +116,15 @@ pub async fn plan(s: &State, p: &Project) -> Result<Value> {
         );
         raw["database_init_sha256"] = json!(hex::encode(Sha256::digest(std::fs::read(file)?)));
     }
+    raw["selected_php"] = json!(requested_php);
+    raw["effective_php"] = json!(p.php);
+    let frontend_missing = crate::workspace::dependencies_missing(p);
+    raw["requires_install"] = json!(
+        rows.iter().any(|r| r["installed"] != true)
+            || !extensions.is_empty()
+            || p.install_composer
+            || frontend_missing
+    );
     let hash = hex::encode(Sha256::digest(serde_json::to_vec(&raw)?));
     raw["approval"] = json!(hash);
     Ok(raw)
@@ -120,17 +154,13 @@ pub fn nginx_config(p: &Project, dir: &Path, upstream: u16, cert: Option<(&str, 
             .replace('$', "\\$")
     };
     let tls=cert.map(|(c,k)|format!("listen {} ssl;\nssl_certificate \"{}\";\nssl_certificate_key \"{}\";\nssl_protocols TLSv1.2 TLSv1.3;",p.port,q(c),q(k))).unwrap_or_else(||format!("listen {}:{};",if p.production{"0.0.0.0"}else{"127.0.0.1"},p.port));
-    let front_controller = if p.framework == "ThinkPHP" {
-        "/index.php?s=$uri&$query_string"
-    } else {
-        "/index.php?$query_string"
-    };
+    let rewrite_rules = crate::rewrite::rules(p);
     let extra_http = if cert.is_some() {
         format!("server {{ listen {}:80; server_name {}; location ^~ /.well-known/acme-challenge/ {{ root \"{}\"; }} location / {{ return 301 https://$host:{}$request_uri; }} }}",if p.production{"0.0.0.0"}else{"127.0.0.1"},p.domain,q(&dir.join("challenge").to_string_lossy()),p.port)
     } else {
         String::new()
     };
-    format!("worker_processes 1;\npid \"{dir}/nginx.pid\";\nerror_log \"{dir}/nginx-error.log\";\nevents {{ worker_connections 512; }}\nhttp {{\n default_type application/octet-stream;\n types {{ text/html html htm; text/css css; application/javascript js mjs; application/json json; image/png png; image/jpeg jpg jpeg; image/svg+xml svg; image/x-icon ico; font/woff2 woff2; }}\n access_log \"{dir}/nginx-access.log\";\n client_body_temp_path \"{dir}/client_temp\";\n fastcgi_temp_path \"{dir}/fastcgi_temp\";\n {extra_http}\n server {{ {tls}\nserver_name {domain};\n root \"{root}\";\n index index.php index.html;\n client_max_body_size 128m;\n location ^~ /.well-known/acme-challenge/ {{ root \"{challenge}\"; }}\n location ~ /\\. {{ deny all; }}\n location ~* \\.(env|ini|log|sql|bak|sqlite|db|inc|conf|orig|phar)$ {{ deny all; }}\n location = /composer.json {{ deny all; }}\n location = /composer.lock {{ deny all; }}\n location / {{ try_files $uri $uri/ {front_controller}; }}\n location ~* \\.(?:php[0-9]?|phtml)(?:/|$) {{\n try_files $fastcgi_script_name =404;\n fastcgi_pass 127.0.0.1:{upstream};\n fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\n fastcgi_param QUERY_STRING $query_string;\n fastcgi_param REQUEST_METHOD $request_method;\n fastcgi_param CONTENT_TYPE $content_type;\n fastcgi_param CONTENT_LENGTH $content_length;\n fastcgi_param SCRIPT_NAME $fastcgi_script_name;\n fastcgi_param REQUEST_URI $request_uri;\n fastcgi_param DOCUMENT_URI $document_uri;\n fastcgi_param DOCUMENT_ROOT $document_root;\n fastcgi_param SERVER_PROTOCOL $server_protocol;\n fastcgi_param REQUEST_SCHEME $scheme;\n fastcgi_param HTTPS $https if_not_empty;\n fastcgi_param GATEWAY_INTERFACE CGI/1.1;\n fastcgi_param SERVER_SOFTWARE nginx;\n fastcgi_param REMOTE_ADDR $remote_addr;\n fastcgi_param REMOTE_PORT $remote_port;\n fastcgi_param SERVER_ADDR $server_addr;\n fastcgi_param SERVER_PORT $server_port;\n fastcgi_param SERVER_NAME $server_name;\n fastcgi_param REDIRECT_STATUS 200;\n }}\n }}\n}}\n",dir=q(&dir.to_string_lossy()),domain=if p.domain.is_empty(){"localhost"}else{&p.domain},root=q(&p.document_root),challenge=q(&dir.join("challenge").to_string_lossy()))
+    format!("worker_processes 1;\npid \"{dir}/nginx.pid\";\nerror_log \"{dir}/nginx-error.log\";\nevents {{ worker_connections 512; }}\nhttp {{\n default_type application/octet-stream;\n types {{ text/html html htm; text/css css; application/javascript js mjs; application/json json; image/gif gif; image/png png; image/jpeg jpg jpeg; image/svg+xml svg; image/x-icon ico; font/woff2 woff2; }}\n access_log \"{dir}/nginx-access.log\";\n client_body_temp_path \"{dir}/client_temp\";\n fastcgi_temp_path \"{dir}/fastcgi_temp\";\n {extra_http}\n server {{ {tls}\nserver_name {domain};\n root \"{root}\";\n index index.php index.html;\n client_max_body_size 128m;\n location ^~ /.well-known/acme-challenge/ {{ root \"{challenge}\"; }}\n location ~ /\\. {{ deny all; }}\n location ~* \\.(env|ini|log|sql|bak|sqlite|db|inc|conf|orig|phar)$ {{ deny all; }}\n location = /composer.json {{ deny all; }}\n location = /composer.lock {{ deny all; }}\n location / {{ {rewrite_rules} }}\n location ~* \\.(?:php[0-9]?|phtml)(?:/|$) {{\n fastcgi_split_path_info ^(.+?\\.php)(/.*)$;\n set $saved_path_info $fastcgi_path_info;\n try_files $fastcgi_script_name =404;\n fastcgi_param PATH_INFO $saved_path_info;\n fastcgi_pass 127.0.0.1:{upstream};\n fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\n fastcgi_param QUERY_STRING $query_string;\n fastcgi_param REQUEST_METHOD $request_method;\n fastcgi_param CONTENT_TYPE $content_type;\n fastcgi_param CONTENT_LENGTH $content_length;\n fastcgi_param SCRIPT_NAME $fastcgi_script_name;\n fastcgi_param REQUEST_URI $request_uri;\n fastcgi_param DOCUMENT_URI $document_uri;\n fastcgi_param DOCUMENT_ROOT $document_root;\n fastcgi_param SERVER_PROTOCOL $server_protocol;\n fastcgi_param REQUEST_SCHEME $scheme;\n fastcgi_param HTTPS $https if_not_empty;\n fastcgi_param GATEWAY_INTERFACE CGI/1.1;\n fastcgi_param SERVER_SOFTWARE nginx;\n fastcgi_param REMOTE_ADDR $remote_addr;\n fastcgi_param REMOTE_PORT $remote_port;\n fastcgi_param SERVER_ADDR $server_addr;\n fastcgi_param SERVER_PORT $server_port;\n fastcgi_param SERVER_NAME $server_name;\n fastcgi_param REDIRECT_STATUS 200;\n }}\n }}\n}}\n",dir=q(&dir.to_string_lossy()),domain=if p.domain.is_empty(){"localhost"}else{&p.domain},root=q(&p.document_root),challenge=q(&dir.join("challenge").to_string_lossy()))
 }
 pub fn router_script() -> &'static str {
     r#"<?php
@@ -178,7 +208,15 @@ pub(crate) async fn child_with_env(
     {
         c.process_group(0);
     }
-    Ok(crate::state::OwnedProcess::new(c.spawn()?))
+    let mut process = crate::state::OwnedProcess::new(c.spawn()?);
+    process.launch = Some(crate::services::Launch {
+        bin: bin.into(),
+        args: args.to_vec(),
+        cwd: cwd.into(),
+        log: log.into(),
+        env: env.to_vec(),
+    });
+    Ok(process)
 }
 pub fn available_port() -> Result<u16> {
     let l = std::net::TcpListener::bind("127.0.0.1:0")?;
@@ -195,7 +233,12 @@ pub(crate) async fn wait_port(port: u16) -> Result<()> {
 }
 pub async fn start(s: &State, id: &str, task: &str) -> Result<()> {
     let mut p = s.get::<Project>("project", id)?;
+    let selected_php = p.php.clone();
+    p.php = effective_php(&p);
+    p.detected["effective_php"] = json!(p.php);
+    crate::rewrite::validate(&p)?;
     p.detected = detect::scan(Path::new(&p.path))?.detected;
+    p.detected["effective_php"] = json!(p.php);
     detect::validate(&p)?;
     anyhow::ensure!(
         !["Hyperf", "Webman"].contains(&p.framework.as_str()),
@@ -212,6 +255,11 @@ pub async fn start(s: &State, id: &str, task: &str) -> Result<()> {
         pl["blocked"].is_null(),
         "{}",
         pl["blocked"].as_str().unwrap_or("启动环境不兼容")
+    );
+    anyhow::ensure!(
+        s.meta(&format!("install-allowed:{task}")).as_deref() != Some("false")
+            || pl["requires_install"] == false,
+        "环境已变化，需要重新确认安装方案"
     );
     for row in pl["components"].as_array().unwrap() {
         if row["installed"] == false {
@@ -285,7 +333,8 @@ pub async fn start(s: &State, id: &str, task: &str) -> Result<()> {
             anyhow::ensure!(std::net::TcpListener::bind(("127.0.0.1",p.db_port)).is_ok(),"MySQL 端口占用；请调整端口或配置外部连接");
             let data=dir.join("mysql-data");
             if !data.join("mysql").exists(){std::fs::create_dir_all(&data)?;runtime::run(s,task,Path::new(&r.bin),&["--no-defaults".into(),"--initialize-insecure".into(),format!("--datadir={}",data.display())],Some(&dir),&[]).await?;}
-            let mut db_args=vec!["--no-defaults".into(),format!("--datadir={}",data.display()),"--bind-address=127.0.0.1".into(),format!("--port={}",p.db_port),format!("--socket={}",s.root.join(format!("m-{}.sock",&id[..8])).display()),format!("--pid-file={}",dir.join("mysql.pid").display())];
+            let db_config=dir.join("mysql.cnf");if !db_config.exists(){private_file(&db_config,b"[mysqld]\n")?;}
+            let mut db_args=vec![format!("--defaults-file={}",db_config.display()),format!("--datadir={}",data.display()),"--bind-address=127.0.0.1".into(),format!("--port={}",p.db_port),format!("--socket={}",s.root.join(format!("m-{}.sock",&id[..8])).display()),format!("--pid-file={}",dir.join("mysql.pid").display())];
             if detect::version_tuple(&r.version)>=(8,0,0){db_args.push("--loose-mysqlx=OFF".into());}
             children.push(child(&r.bin,&db_args,&dir,&dir.join("mysql.log")).await?);
             wait_port(p.db_port).await?;
@@ -294,7 +343,8 @@ pub async fn start(s: &State, id: &str, task: &str) -> Result<()> {
         }
         if p.needs_redis {
             anyhow::ensure!(std::net::TcpListener::bind(("127.0.0.1",p.redis_port)).is_ok(),"Redis 端口占用");let r=runtime::find(s,"redis",&p.redis)?;s.set_meta(&format!("runtime:{}:redis",p.id),&r.id)?;let redis_data=dir.join("redis-data");std::fs::create_dir_all(&redis_data)?;
-            children.push(child(&r.bin,&["--bind".into(),"127.0.0.1".into(),"--port".into(),p.redis_port.to_string(),"--dir".into(),redis_data.to_string_lossy().into(),"--protected-mode".into(),"yes".into()],&dir,&dir.join("redis.log")).await?);wait_port(p.redis_port).await?;
+            let redis_config=dir.join("redis.conf");if !redis_config.exists(){private_file(&redis_config,b"# Project Redis configuration\n")?;}
+            children.push(child(&r.bin,&[redis_config.to_string_lossy().into(),"--bind".into(),"127.0.0.1".into(),"--port".into(),p.redis_port.to_string(),"--dir".into(),redis_data.to_string_lossy().into(),"--protected-mode".into(),"yes".into()],&dir,&dir.join("redis.log")).await?);wait_port(p.redis_port).await?;
             env_update(Path::new(&p.path),&[("REDIS_HOST","127.0.0.1".into()),("REDIS_PORT",p.redis_port.to_string())])?;
         }
     if p.install_composer {
@@ -350,18 +400,21 @@ pub async fn start(s: &State, id: &str, task: &str) -> Result<()> {
             s.set_meta(&format!("database-upgraded:{}",p.id),"true")?;
         }
         let internal=available_port()?;
+        if p.php!=selected_php {s.log(task,&format!("检测到旧版验证码与 PHP 8.5 不兼容，本次使用 PHP {}；保留所选版本 {}，不修改业务代码",p.php,selected_php));}
         let php_bin=Path::new(&php.bin);let prefix=php_bin.parent().and_then(Path::parent).context("PHP 路径无效")?;
         let minor=p.php.split('.').take(2).collect::<Vec<_>>().join(".");let fpm=[prefix.join("sbin/php-fpm"),prefix.join(format!("sbin/php-fpm{minor}")),prefix.join(format!("bin/php-fpm{minor}"))].into_iter().find(|path|path.is_file()).unwrap_or_else(||prefix.join("sbin/php-fpm"));let cgi=php_bin.parent().unwrap().join(if cfg!(windows){"php-cgi.exe"}else{"php-cgi"});
         if fpm.is_file(){
             let escape=|p:&Path|p.to_string_lossy().replace('\\',"\\\\").replace('"',"\\\"");
             let conf=format!("[global]\npid = \"{}/php-fpm.pid\"\nerror_log = \"{}/php.log\"\ndaemonize = no\n[project]\nlisten = 127.0.0.1:{internal}\nlisten.allowed_clients = 127.0.0.1\npm = ondemand\npm.max_children = 4\npm.process_idle_timeout = 10s\ncatch_workers_output = yes\nclear_env = no\nchdir = \"{}\"\nphp_admin_value[error_log] = \"{}/php.log\"\n{}\nsecurity.limit_extensions = .php .php5 .phtml\n",escape(&dir),escape(&dir),escape(Path::new(&p.path)),escape(&dir),if p.production{"php_admin_flag[display_errors] = off"}else{""});
             private_file(&dir.join("php-fpm.conf"),conf.as_bytes())?;
+            crate::services::apply_project(s,&p,"php",&dir.join("php-fpm.conf"))?;
             children.push(child(&fpm.to_string_lossy(),&["--nodaemonize".into(),"--fpm-config".into(),dir.join("php-fpm.conf").to_string_lossy().into()],Path::new(&p.path),&dir.join("php.log")).await?);
         }else{anyhow::ensure!(cgi.is_file(),"所选 PHP 环境缺少 PHP-FPM / php-cgi，请选择完整发行环境");children.push(child(&cgi.to_string_lossy(),&["-b".into(),format!("127.0.0.1:{internal}")],Path::new(&p.path),&dir.join("php.log")).await?);}
         wait_port(internal).await?;
         s.set_meta(&format!("upstream:{id}"),&internal.to_string())?;
         let certificate=s.get::<Certificate>("certificate",id).ok().filter(|c|p.ssl&&c.domain==p.domain);
         let config=nginx_config(&p,&dir,internal,certificate.as_ref().map(|c|(c.cert_file.as_str(),c.key_file.as_str())));private_file(&dir.join("nginx.conf"),config.as_bytes())?;
+        crate::services::apply_project(s,&p,"nginx",&dir.join("nginx.conf"))?;
         let prefix=format!("{}/",dir.display());runtime::run(s,task,Path::new(&nginx.bin),&["-t".into(),"-p".into(),prefix.clone(),"-c".into(),dir.join("nginx.conf").to_string_lossy().into()],Some(&dir),&[]).await?;
         children.push(child(&nginx.bin,&["-p".into(),prefix,"-c".into(),dir.join("nginx.conf").to_string_lossy().into(),"-g".into(),"daemon off;".into()],&dir,&dir.join("nginx.log")).await?);
         wait_port(p.port).await?;
@@ -382,12 +435,15 @@ pub async fn start(s: &State, id: &str, task: &str) -> Result<()> {
             let _ = c.kill().await;
         }
         p.status = "error".into();
+        p.php = selected_php.clone();
         s.put("project", id, &p)?;
         return Err(e);
     }
     if p.install_composer && Path::new(&p.path).join("vendor/autoload.php").exists() {
         p.install_composer = false;
     }
+    crate::services::capture(s, &p, &children)?;
+    p.php = selected_php;
     s.children.lock().await.insert(id.into(), children);
     s.put("project", id, &p)?;
     s.set_meta(&format!("desired:{id}"), "running")?;
@@ -432,6 +488,10 @@ pub async fn stop(s: &State, id: &str) -> Result<()> {
 pub async fn stop_all(s: &State) {
     let ids = s.children.lock().await.keys().cloned().collect::<Vec<_>>();
     for id in ids {
+        if id.starts_with("service:") {
+            let _ = crate::services::stop_owned(s, &id).await;
+            continue;
+        }
         let desired = s.meta(&format!("desired:{id}"));
         let _ = stop(s, &id).await;
         if s.server {

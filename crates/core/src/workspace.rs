@@ -149,6 +149,16 @@ pub fn validate(p: &Project) -> Result<()> {
     );
     Ok(())
 }
+pub fn dependencies_missing(p: &Project) -> bool {
+    if p.frontend_path.is_empty() {
+        return false;
+    }
+    let front = Path::new(&p.frontend_path);
+    std::fs::read_to_string(front.join("node_modules/.pqs-installed"))
+        .ok()
+        .as_deref()
+        != Some(dependency_fingerprint(front).as_str())
+}
 fn dependency_fingerprint(front: &Path) -> String {
     let mut digest = Sha256::new();
     for name in [

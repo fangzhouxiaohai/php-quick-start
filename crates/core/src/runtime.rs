@@ -1475,6 +1475,12 @@ pub async fn register(s: &State, component: &str, bin: &str) -> Result<Runtime> 
     );
     let path = Path::new(bin).canonicalize()?;
     anyhow::ensure!(path.is_file(), "请选择可执行文件");
+    if let Some(existing) = s.list::<Runtime>("runtime")?.into_iter().find(|r| {
+        r.component == component && Path::new(&r.bin).canonicalize().ok().as_ref() == Some(&path)
+    }) {
+        return Ok(existing);
+    }
+
     anyhow::ensure!(
         component != "node" || node_npm_cli(&path).is_some(),
         "所选 Node.js 缺少 npm，请选择完整 Node.js 环境或由软件自动安装"

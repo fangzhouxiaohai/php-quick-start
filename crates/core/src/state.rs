@@ -39,11 +39,13 @@ pub type State = Arc<Inner>;
 pub struct OwnedProcess {
     child: Child,
     group: Option<u32>,
+    pub launch: Option<crate::services::Launch>,
 }
 impl OwnedProcess {
     pub fn new(child: Child) -> Self {
         Self {
             group: child.id(),
+            launch: None,
             child,
         }
     }
@@ -76,6 +78,17 @@ impl Drop for OwnedProcess {
             }
         }
     }
+}
+
+pub fn atomic_private_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    let temp = path.with_extension(format!("pqs-{}", uuid::Uuid::new_v4()));
+    private_file(&temp, bytes)?;
+    let result = std::fs::rename(&temp, path);
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    result?;
+    Ok(())
 }
 
 pub fn private_file(path: &Path, bytes: &[u8]) -> Result<()> {

@@ -1,9 +1,9 @@
 # 安装包
 
-当前版本为 [0.2.1 测试版](https://github.com/fangzhouxiaohai/php-quick-start/releases/tag/v0.2.1)。
+当前版本为 [0.2.2 测试版](https://github.com/fangzhouxiaohai/php-quick-start/releases/tag/v0.2.2)。
 
-- `php-quick-start-0.2.1-windows-x64-setup.exe`：Windows x64 NSIS 安装程序。
-- `php-quick-start-0.2.1-macos-universal.dmg`：Intel / Apple Silicon 双架构，最低 macOS 12。打开后拖入 Applications。
+- `php-quick-start-0.2.2-windows-x64-setup.exe`：Windows x64 NSIS 安装程序。
+- `php-quick-start-0.2.2-macos-universal.dmg`：Intel / Apple Silicon 双架构，最低 macOS 12。打开后拖入 Applications。
 
 旧版本安装包与发布记录保留。Windows 包通过 Windows runner 构建和安装检查后发布；当前构建进度以 Actions 为准。
 

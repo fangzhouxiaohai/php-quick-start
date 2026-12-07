@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use tokio::process::Command;
 
 pub fn config_schema() -> Value {
-    json!([
+    let mut fields = json!([
       {"group":"运行限制","key":"memory_limit","label":"单次请求内存上限","description":"每个请求最多可使用的内存；256M 表示 256 兆字节，-1 表示不限。","type":"size","default":"256M","unlimited":true},
       {"group":"运行限制","key":"max_execution_time","label":"脚本执行时限（秒）","description":"网页脚本最长执行时间；0 表示不限制。","type":"number","min":0,"max":86400,"default":"30"},
       {"group":"运行限制","key":"max_input_time","label":"请求解析时限（秒）","description":"解析上传和表单数据的时间；-1 表示使用脚本执行时限。","type":"number","min":-1,"max":86400,"default":"60"},
@@ -29,7 +29,14 @@ pub fn config_schema() -> Value {
       {"group":"时区与会话","key":"session.cookie_samesite","label":"跨站会话策略","description":"控制跨站请求是否携带会话 Cookie。","type":"select","default":"Lax","options":[{"value":"Lax","label":"适度限制"},{"value":"Strict","label":"严格限制"},{"value":"None","label":"允许跨站（需要安全连接）"}]},
       {"group":"性能","key":"opcache.enable","label":"启用脚本编译缓存","description":"缓存编译后的 PHP 脚本，提高重复请求性能。","type":"boolean","default":"1"},
       {"group":"性能","key":"opcache.memory_consumption","label":"编译缓存内存（兆字节）","description":"供脚本编译缓存使用的内存容量。","type":"number","min":8,"max":4096,"default":"128"}
-    ])
+    ]);
+    fields.as_array_mut().unwrap().extend(
+        crate::settings_schema::schema("php")
+            .as_array()
+            .unwrap()
+            .clone(),
+    );
+    fields
 }
 fn digest(text: &str) -> String {
     hex::encode(Sha256::digest(text.as_bytes()))
@@ -91,6 +98,10 @@ pub async fn config(s: &State, id: &str) -> Result<Value> {
         .await?;
     let actual: Value = serde_json::from_slice(&output.stdout).context("无法读取 PHP 当前配置")?;
     let mut schema = config_schema();
+    schema
+        .as_array_mut()
+        .unwrap()
+        .retain(|f| actual.get(f["key"].as_str().unwrap()).is_some());
     if actual.get("opcache.enable").is_none() {
         schema
             .as_array_mut()
@@ -105,12 +116,8 @@ pub async fn config(s: &State, id: &str) -> Result<Value> {
             .cloned()
             .or_else(|| actual[key].as_str().map(String::from))
             .unwrap_or_else(|| field["default"].as_str().unwrap().into());
-        if key == "error_reporting" && value.parse::<u64>().is_ok() {
-            value = if value == "0" {
-                "0".into()
-            } else {
-                "E_ALL".into()
-            };
+        if key == "error_reporting" && value == "32767" {
+            value = "E_ALL".into();
         }
         if field["type"] == "select" && value.is_empty() {
             value = field["default"].as_str().unwrap().into();
@@ -125,7 +132,9 @@ pub async fn config(s: &State, id: &str) -> Result<Value> {
             },
         );
     }
-    Ok(json!({"path":path,"revision":digest(&text),"schema":schema,"values":values}))
+    Ok(
+        json!({"path":path,"revision":digest(&text),"schema":schema,"values":values,"actual":actual,"actual_source":"当前 CLI 读取值；Web 进程在重启后加载"}),
+    )
 }
 pub fn render_config(original: &str, values: &Value) -> Result<String> {
     let schema = config_schema();
@@ -190,7 +199,8 @@ pub fn render_config(original: &str, values: &Value) -> Result<String> {
                         .unwrap()
                         .iter()
                         .any(|o| o["value"] == value)
-                        || original_values.get(key) == Some(&value),
+                        || original_values.get(key) == Some(&value)
+                        || key == "error_reporting" && value.parse::<u32>().is_ok(),
                     "{} 选项无效",
                     field["label"].as_str().unwrap()
                 );
@@ -279,8 +289,19 @@ pub async fn save_config(s: &State, id: &str, body: &Value) -> Result<Value> {
     ));
     if path.exists() {
         private_file(&backup, original.as_bytes())?;
+        s.set_meta(
+            &format!("php-config-backup:{id}"),
+            &backup.to_string_lossy(),
+        )?;
     }
-    private_file(&path, content.as_bytes())?;
+    crate::state::atomic_private_file(&path, content.as_bytes())?;
+    for svc in s
+        .list::<crate::services::Service>("service")?
+        .iter()
+        .filter(|svc| svc.runtime_id == id)
+    {
+        s.set_meta(&format!("config-pending:{}", svc.id), "true")?;
+    }
     Ok(json!({"ok":true,"message":"配置已保存，重启关联项目后生效","revision":digest(&content)}))
 }
 pub async fn extensions(s: &State, id: &str) -> Result<Value> {
@@ -391,6 +412,7 @@ pub async fn uninstall(s: &State, id: &str, body: &Value) -> Result<Value> {
             .join("、")
     );
     let r = s.get::<Runtime>("runtime", id)?;
+    crate::services::ensure_unused(s, id).await?;
     if r.managed {
         let directory = managed_directory(s, &r)?;
         anyhow::ensure!(
@@ -495,4 +517,28 @@ mod tests {
         assert!(!directory.exists());
         assert!(s.root.join("instances").exists());
     }
+}
+
+pub async fn rollback_config(s: &State, id: &str) -> Result<Value> {
+    let _guard = s.installation.lock().await;
+    anyhow::ensure!(
+        s.operations.lock().await.is_empty(),
+        "项目或服务正在执行操作"
+    );
+    let r = php_runtime(s, id)?;
+    let path = config_path(&r).await?;
+    let backup = s
+        .meta(&format!("php-config-backup:{id}"))
+        .context("暂无配置备份")?;
+    let file = Path::new(&backup);
+    anyhow::ensure!(file.parent() == path.parent(), "备份目录无效");
+    crate::state::atomic_private_file(&path, &std::fs::read(file)?)?;
+    for svc in s
+        .list::<crate::services::Service>("service")?
+        .iter()
+        .filter(|svc| svc.runtime_id == id)
+    {
+        s.set_meta(&format!("config-pending:{}", svc.id), "true")?;
+    }
+    Ok(json!({"ok":true,"message":"PHP 配置已恢复，重启关联服务后生效"}))
 }

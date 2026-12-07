@@ -9,3 +9,7 @@ pub mod runtime_admin;
 pub mod ssl;
 pub mod state;
 pub mod workspace;
+
+pub mod rewrite;
+pub mod services;
+pub mod settings_schema;

@@ -28,14 +28,17 @@ test('runtime catalog covers historical branches and MySQL versions',async({page
   await page.getByRole('button',{name:'MySQL',exact:true}).click();
   await expect(page.locator('.version-number').filter({hasText:'MySQL 5.7'})).toBeVisible();
 });
-test('existing reactive project opens settings and startup confirmation',async({page})=>{
+test('missing project dependencies open the installation confirmation',async({page})=>{
   await page.getByRole('button',{name:'UI 自动化项目',exact:true}).click();
   await expect(page.getByRole('dialog').getByLabel('项目名称',{exact:true})).toHaveValue('UI 自动化项目');
   await page.getByRole('button',{name:'关闭对话框',exact:true}).click();
+  const p=(await (await page.request.get('/api/projects')).json()).find((p:any)=>p.name==='UI 自动化项目');
+  await page.request.put(`/api/projects/${p.id}`,{data:{...p,install_composer:true}});
   await page.locator('.project-row').filter({hasText:'UI 自动化项目'}).getByRole('button',{name:'启动',exact:true}).click();
   await expect(page.getByRole('heading',{name:'确认环境与启动方案',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:/确认.*启动/})).toBeVisible();
   await page.screenshot({path:'docs/screenshots/startup-plan.png',fullPage:true});
+  await page.request.put(`/api/projects/${p.id}`,{data:{...p,install_composer:false}});
 });
 test('creates and pauses a persistent scheduled job',async({page})=>{
   await page.getByRole('navigation').getByRole('button',{name:'计划任务',exact:true}).click();
@@ -60,7 +63,7 @@ test('database and settings pages render without fake data',async({page})=>{
 
 test('PHP settings use Chinese fields and preserve a validated configuration',async({page})=>{
   await page.getByRole('navigation').getByRole('button',{name:'运行环境',exact:true}).click();
-  const row=page.locator('.installed-row').filter({hasText:'PHP 8.4'}).first();
+  const row=page.locator('.software-row').filter({hasText:'PHP 8.4'}).first();
   await row.getByRole('button',{name:'配置',exact:true}).click();
   await expect(page.getByRole('heading',{name:'PHP 配置',exact:true})).toBeVisible();
   await expect(page.getByLabel('单次请求内存上限',{exact:false})).toBeVisible();
@@ -106,6 +109,6 @@ test('incompatible PHP is blocked and the recommended version can be applied',as
   await expect(page.getByText(/所选 PHP 不满足依赖版本约束/)).toBeVisible();
   await expect(page.getByRole('button',{name:/确认.*启动/})).toBeDisabled();
   await page.getByRole('button',{name:'采用推荐版本',exact:true}).click();
-  await expect(page.getByRole('button',{name:/确认.*启动/})).toBeEnabled();
+  await expect(page.getByRole('dialog').getByRole('button',{name:/^(确认安装并启动|启动)$/})).toBeEnabled();
   await expect(page.getByText(/所选 PHP 不满足依赖版本约束/)).toHaveCount(0);
 });

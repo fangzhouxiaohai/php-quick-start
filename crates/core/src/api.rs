@@ -287,6 +287,8 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
                 fresh.database_init_file = initial_sql;
             }
             fresh.layout_version = 2;
+            fresh.rewrite_rules = old.rewrite_rules;
+            fresh.deprecation_compatibility = old.deprecation_compatibility;
             s.put("project", &fresh.id, &fresh)?;
             Ok(json!(fresh))
         }
@@ -303,8 +305,15 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
             let mut p: Project = serde_json::from_value(body)?;
             anyhow::ensure!(p.id == *id && p.path == old.path, "不能改变项目标识或目录");
             crate::detect::validate(&p)?;
+            crate::rewrite::validate(&p)?;
             p.status = "stopped".into();
             p.manual = true;
+            if p.rewrite_rules != old.rewrite_rules {
+                s.set_meta(
+                    &format!("rewrite-backup:{id}"),
+                    &json!(old.rewrite_rules).to_string(),
+                )?;
+            }
             if p.needs_mysql && p.database_mode == "external" {
                 let c = DbConnection {
                     id: p.id.clone(),
@@ -334,6 +343,7 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
             crate::projects::plan(&s, &p).await
         }
         ("POST", ["projects", id, "start"]) => {
+            let _service_guard = s.installation.lock().await;
             let p = s.get::<Project>("project", id)?;
             anyhow::ensure!(
                 p.status != "running" && p.status != "app_error",
@@ -341,7 +351,10 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
             );
             let plan = crate::projects::plan(&s, &p).await?;
             anyhow::ensure!(
-                body["approval"] == plan["approval"],
+                (body["direct"] == true
+                    && plan["requires_install"] == false
+                    && plan["blocked"].is_null())
+                    || body["approval"] == plan["approval"],
                 "环境或设置已变化，请重新检查并确认安装方案"
             );
             let key = format!("project:{id}");
@@ -351,6 +364,14 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
             );
             let t = s.task(&format!("启动 {}", p.name), "start")?;
             let task = t.id.clone();
+            s.set_meta(
+                &format!("install-allowed:{task}"),
+                if plan["requires_install"] == true {
+                    "true"
+                } else {
+                    "false"
+                },
+            )?;
             let id = id.to_string();
             let st = s.clone();
             s.set_meta(&format!("task-operation:{}", t.id), &key)?;
@@ -376,6 +397,27 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
         ("GET", ["projects", id, "logs", kind]) => {
             Ok(json!({"log":crate::projects::logs(&s,id,kind)?}))
         }
+        ("GET", ["rewrite-templates"]) => Ok(crate::rewrite::templates()),
+        ("PUT", ["projects", id, "rewrite"]) => crate::rewrite::save(&s, id, &body).await,
+        ("POST", ["projects", id, "rewrite-rollback"]) => {
+            let raw = s
+                .meta(&format!("rewrite-backup:{id}"))
+                .context("暂无伪静态备份")?;
+            let rules: Value = serde_json::from_str(&raw)?;
+            crate::rewrite::save(&s, id, &json!({"rules":rules})).await
+        }
+        ("POST", ["projects", id, "rewrite-check"]) => crate::rewrite::check(&s, id, &body).await,
+        ("GET", ["services"]) => crate::services::list(&s).await,
+        ("POST", ["runtimes", id, "service"]) => crate::services::create(&s, id).await,
+        ("POST", ["services", id, operation])
+            if ["start", "stop", "restart", "reload"].contains(operation) =>
+        {
+            crate::services::operate(&s, id, operation, &body).await
+        }
+        ("POST", ["services", id, "config-rollback"]) => crate::services::rollback(&s, id).await,
+        ("GET", ["services", id, "config"]) => crate::services::config(&s, id).await,
+        ("PUT", ["services", id, "config"]) => crate::services::save_config(&s, id, &body).await,
+        ("GET", ["services", id, "logs"]) => crate::services::logs(&s, id),
         ("GET", ["catalog"]) => Ok(crate::runtime::catalog()),
         ("GET", ["runtimes"]) => Ok(json!(crate::runtime::discover(&s).await?)),
         ("POST", ["runtimes", "register"]) => Ok(json!(
@@ -399,6 +441,9 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
                 .unwrap()
                 .insert(t.id.clone(), handle.abort_handle());
             Ok(json!(t))
+        }
+        ("POST", ["runtimes", id, "config-rollback"]) => {
+            crate::runtime_admin::rollback_config(&s, id).await
         }
         ("GET", ["runtimes", id, "config"]) => crate::runtime_admin::config(&s, id).await,
         ("PUT", ["runtimes", id, "config"]) => {

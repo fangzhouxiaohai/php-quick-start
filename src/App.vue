@@ -5,7 +5,7 @@ import { api, chooseDirectory, desktop, openUrl } from './api';
 import type { Connection, Job, Overview, Project, Task } from './types';
 
 const nav = [{id:'projects',label:'项目',icon:FolderOpen},{id:'runtimes',label:'运行环境',icon:Layers3},{id:'database',label:'数据库',icon:Database},{id:'jobs',label:'计划任务',icon:CalendarClock},{id:'logs',label:'日志',icon:ScrollText},{id:'settings',label:'设置',icon:Settings}];
-const page=ref('projects'), overview=ref<Overview>({platform:'',arch:'',mode:'desktop',version:'0.2.0',data_dir:'',projects:[],runtimes:[],tasks:[],jobs:[],certificates:[]});
+const page=ref('projects'), overview=ref<Overview>({platform:'',arch:'',mode:'desktop',version:'0.2.1',data_dir:'',projects:[],runtimes:[],tasks:[],jobs:[],certificates:[]});
 const catalog=ref<Record<string,string[]>>({php:['8.4'],mysql:['8.4'],redis:['7.4'],nginx:['stable'],composer:['latest']});
 const eabKid=ref(''),eabHmac=ref('');
 const ready=ref(desktop), password=ref(''), initialized=ref(true), loading=ref(false), error=ref(''), notice=ref(''), search=ref(''), filter=ref('all');
@@ -32,7 +32,25 @@ function onTaskScroll(){const el=taskConsole.value;if(el)followTaskLog.value=el.
 async function followLatest(){if(followTaskLog.value){await nextTick();const el=taskConsole.value;if(el)el.scrollTop=el.scrollHeight;}}
 watch([()=>dialog.value,()=>currentTask.value?.id],()=>{followTaskLog.value=true;void followLatest();});
 watch([taskOutput,()=>currentTask.value?.log],()=>void followLatest(),{flush:'post'});
-async function pollTask(){if(dialog.value!=='task'||!currentTask.value||taskPolling)return;taskPolling=true;const id=currentTask.value.id;try{const r=await api(`tasks/${id}`);if(dialog.value==='task'&&currentTask.value?.id===id){currentTask.value=r.task;taskOutput.value=r.output;}}catch{}finally{taskPolling=false;}}
+const browserPreviews=new Map<string,{project:Project;target:Window|null}>();
+async function pollTask(){
+  if(taskPolling)return;
+  const ids=new Set(browserPreviews.keys());if(dialog.value==='task'&&currentTask.value)ids.add(currentTask.value.id);if(!ids.size)return;
+  taskPolling=true;
+  try{
+    await Promise.all([...ids].map(async id=>{
+      const r=await api(`tasks/${id}`);
+      if(dialog.value==='task'&&currentTask.value?.id===id){currentTask.value=r.task;taskOutput.value=r.output;}
+      const preview=browserPreviews.get(id);if(!preview||r.task.status==='running')return;
+      if(r.task.status==='success'){
+        await refresh();const project=overview.value.projects.find(p=>p.id===preview.project.id)||preview.project;browserPreviews.delete(id);if(!['running','app_error'].includes(project.status)){preview.target?.close();return;}const url=projectUrl(project);
+        if(preview.target&&!preview.target.closed){preview.target.location.replace(url);preview.target.focus();}
+        else if(preview.target===null){window.location.assign(url);}
+      }else{browserPreviews.delete(id);if(preview.target&&!preview.target.closed)preview.target.close();}
+    }));
+  }catch{}finally{taskPolling=false;}
+}
+
 const projects=computed(()=>overview.value.projects.filter(p=>(`${p.name} ${p.path} ${p.framework}`).toLowerCase().includes(search.value.toLowerCase())&&(filter.value==='all'||p.status===filter.value)));
 const runningCount=computed(()=>overview.value.projects.filter(p=>['running','app_error'].includes(p.status)).length);
 const tasks=computed(()=>[...overview.value.tasks].reverse());
@@ -49,6 +67,7 @@ const busyProject=(id:string)=>overview.value.tasks.some(t=>t.status==='running'
 
 function cloneJson<T>(value:T):T{return JSON.parse(JSON.stringify(value));}
 function projectUrl(p:Project){if(p.frontend_path)return `http://${overview.value.mode==='server'?location.hostname:'localhost'}:${p.frontend_port}`;const secure=overview.value.certificates.some(c=>c.project_id===p.id&&c.status==='deployed')&&p.ssl;const host=p.domain||(overview.value.mode==='server'?location.hostname:'localhost');return `${secure?'https':'http'}://${host}:${p.port}`;}
+const projectAddress=(p:Project)=>new URL(projectUrl(p)).host;
 async function saveEab(){await action(async()=>{await api('settings/zerossl','POST',{kid:eabKid.value,hmac:eabHmac.value});eabKid.value='';eabHmac.value='';notice.value='ZeroSSL 凭据已加密保存';});}
 async function visitProject(p:Project){await action(()=>openUrl(projectUrl(p)));}
 async function action(fn:()=>Promise<unknown>){error.value='';loading.value=true;try{await fn();}catch(e){error.value=String(e instanceof Error?e.message:e);}finally{loading.value=false;}}
@@ -62,7 +81,20 @@ function editProject(p:Project){editing.value=cloneJson(p);modalTab.value='base'
 async function useRecommendedPhp(){if(editing.value&&plan.value?.recommended_php){editing.value.php=plan.value.recommended_php;await action(()=>saveProject(true));}}
 async function saveProject(andPlan=false){if(!editing.value)return;const p=await api<Project>(`projects/${editing.value.id}`,'PUT',editing.value);editing.value=p;await refresh();if(andPlan){plan.value=await api(`projects/${p.id}/plan`);dialog.value='plan';}else{dialog.value='';notice.value='设置已保存';}}
 async function prepare(p:Project){await action(async()=>{editing.value=cloneJson(p);plan.value=await api(`projects/${p.id}/plan`);dialog.value='plan';});}
-async function start(){if(!editing.value||!plan.value)return;await action(async()=>{const t=await api<Task>(`projects/${editing.value!.id}/start`,'POST',{approval:plan.value.approval});currentTask.value=t;taskOutput.value='';dialog.value='task';await refresh();});}
+async function start(){
+  if(!editing.value||!plan.value)return;
+  const project=cloneJson(editing.value);
+  // Reserve the web preview during the click so browser popup protection does not block completion.
+  // Desktop completion is handled by Rust, including when its window is hidden.
+  const target=desktop?null:window.open('about:blank','_blank');
+  if(target){target.document.open();target.document.write('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>项目启动中</title><body style="font-family:system-ui;padding:48px">正在启动项目，完成后自动显示页面。</body></html>');target.document.close();window.focus();}
+  await action(async()=>{try{
+    const task=await api<Task>(`projects/${project.id}/start`,'POST',{approval:plan.value.approval});
+    if(!desktop)browserPreviews.set(task.id,{project,target});
+    currentTask.value=task;taskOutput.value='';dialog.value='task';await refresh();
+  }catch(error){if(target&&!target.closed)target.close();throw error;}});
+}
+
 async function stop(p:Project){await action(async()=>{await api(`projects/${p.id}/stop`,'POST',{});await refresh();notice.value='项目已停止';});}
 async function removeProject(p:Project){if(!confirm(`移除“${p.name}”？项目文件与数据库将保留。`))return;await action(async()=>{await api(`projects/${p.id}`,'DELETE');await refresh();dialog.value='';});}
 async function redetect(){if(!editing.value)return;await action(async()=>{editing.value=await api(`projects/${editing.value!.id}/detect`,'POST',{});await refresh();notice.value='已更新检测结果';});}
@@ -131,7 +163,7 @@ onUnmounted(()=>{clearInterval(poll);clearInterval(taskPoll);});
               <div class="project-symbol"><FolderOpen :size="24"/></div>
               <div class="project-name"><button class="text-title" @click="editProject(p)">{{p.name}}</button><div class="project-sub"><span class="framework">{{p.framework}}</span><span class="path" :title="p.path">{{p.path}}</span></div></div>
               <div class="runtime-tags"><span>PHP {{p.php}}</span><span v-if="p.needs_mysql">MySQL {{p.mysql}}</span><span v-if="p.needs_redis">Redis {{p.redis}}</span></div>
-              <div class="project-state"><span class="status" :class="p.status"><span class="dot"/>{{busyProject(p.id)?'准备中':statusText(p.status)}}</span><button v-if="['running','app_error'].includes(p.status)" class="site-link" @click="visitProject(p)">{{p.domain||'localhost'}}:{{p.port}}<ExternalLink :size="12"/></button></div>
+              <div class="project-state"><span class="status" :class="p.status"><span class="dot"/>{{busyProject(p.id)?'准备中':statusText(p.status)}}</span><button v-if="['running','app_error'].includes(p.status)" class="site-link" @click="visitProject(p)">{{projectAddress(p)}}<ExternalLink :size="12"/></button></div>
               <div class="project-actions"><template v-if="['running','app_error'].includes(p.status)"><button class="btn primary small" @click="visitProject(p)"><ExternalLink :size="14"/>打开</button><button class="btn small" @click="stop(p)"><Square :size="13"/>停止</button></template><button v-else class="btn primary small" :disabled="busyProject(p.id)||loading" @click="prepare(p)"><LoaderCircle v-if="busyProject(p.id)" :size="14" class="spin"/><Play v-else :size="14"/>{{busyProject(p.id)?'准备中':'启动'}}</button><button class="icon-btn" :aria-label="`修改 ${p.name} 设置`" @click="editProject(p)"><Settings :size="18"/></button><button class="icon-btn" :aria-label="`查看 ${p.name} 日志`" @click="viewLogs(p)"><ScrollText :size="18"/></button></div>
             </article>
           </section>

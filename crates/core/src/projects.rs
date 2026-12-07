@@ -95,6 +95,24 @@ pub async fn plan(s: &State, p: &Project) -> Result<Value> {
     raw["approval"] = json!(hash);
     Ok(raw)
 }
+pub fn local_browser_url(s: &State, p: &Project) -> String {
+    if !p.frontend_path.is_empty() {
+        return format!("http://localhost:{}", p.frontend_port);
+    }
+    let https = p.ssl
+        && s.get::<Certificate>("certificate", &p.id)
+            .is_ok_and(|c| c.status == "deployed" && c.domain == p.domain);
+    format!(
+        "{}://{}:{}",
+        if https { "https" } else { "http" },
+        if p.domain.is_empty() {
+            "localhost"
+        } else {
+            &p.domain
+        },
+        p.port
+    )
+}
 pub fn nginx_config(p: &Project, dir: &Path, upstream: u16, cert: Option<(&str, &str)>) -> String {
     let q = |s: &str| {
         s.replace('\\', "/")
@@ -549,6 +567,19 @@ pub fn env_update(root: &Path, values: &[(&str, String)]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn browser_destination_prefers_frontend() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = crate::state::Inner::open(temp.path().into(), false).unwrap();
+        let mut project = Project {
+            port: 8081,
+            ..Default::default()
+        };
+        assert_eq!(local_browser_url(&state, &project), "http://localhost:8081");
+        project.frontend_path = "/workspace/admin".into();
+        project.frontend_port = 5174;
+        assert_eq!(local_browser_url(&state, &project), "http://localhost:5174");
+    }
     #[test]
     fn env_preserves_unrelated() {
         let t = tempfile::tempdir().unwrap();

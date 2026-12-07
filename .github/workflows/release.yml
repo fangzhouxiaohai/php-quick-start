@@ -1,0 +1,70 @@
+name: Publish preview installers
+on:
+  workflow_run:
+    workflows: [Build and test]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Build and test run ID on main
+        required: true
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    concurrency: preview-release-v0.1.0
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id || github.event.workflow_run.id }}
+    steps:
+      - name: Verify build provenance
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > "$RUNNER_TEMP/source-run.json"
+          python3 - <<'PY'
+          import json, os
+          with open(os.environ['RUNNER_TEMP']+'/source-run.json') as file: run=json.load(file)
+          assert run['conclusion']=='success' and run['status']=='completed', 'Build has not passed'
+          assert run['head_branch']=='main' and run['event'] in ('push','workflow_dispatch'), 'Only main builds can be published'
+          assert run['head_repository']['full_name']==os.environ['GH_REPO'], 'Unexpected source repository'
+          assert run['path']=='.github/workflows/ci.yml', 'Unexpected workflow'
+          with open(os.environ['GITHUB_OUTPUT'],'a') as file: file.write('sha='+run['head_sha']+'\n')
+          PY
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+      - name: Download Windows installer
+        run: gh run download "$RUN_ID" --name desktop-windows-latest --dir release-windows
+      - name: Prepare installers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release-assets
+          mapfile -d '' installers < <(find release-windows -type f -name '*.exe' -print0)
+          test "${#installers[@]}" -eq 1
+          cp "${installers[0]}" release-assets/php-quick-start-0.1.0-windows-x64-setup.exe
+          shasum -a 256 -c artifacts/SHA256SUMS
+          cp artifacts/php-quick-start-0.1.0-macos-universal.dmg release-assets/
+          cd release-assets
+          sha256sum *.exe *.dmg > SHA256SUMS
+      - name: Publish prerelease
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # Keep an existing version tag immutable.
+          if gh api "repos/$GH_REPO/git/ref/tags/v0.1.0" > "$RUNNER_TEMP/tag.json" 2>/dev/null; then
+            test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["object"]["sha"])' "$RUNNER_TEMP/tag.json")" = "$SOURCE_SHA"
+          fi
+          if ! gh release view v0.1.0 >/dev/null 2>&1; then
+            gh release create v0.1.0 --target "$SOURCE_SHA" --prerelease --title 'PHP Quick Start 0.1.0 测试版' --notes-file .github/release-notes/v0.1.0.md
+          fi
+          gh release upload v0.1.0 release-assets/* --clobber

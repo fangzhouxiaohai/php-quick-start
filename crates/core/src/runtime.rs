@@ -290,9 +290,12 @@ pub fn unpack(archive: &Path, target: &Path) -> Result<PathBuf> {
         let path = entry.path()?.into_owned();
         anyhow::ensure!(
             !path.is_absolute()
-                && !path
-                    .components()
-                    .any(|c| matches!(c, std::path::Component::ParentDir)),
+                && !path.components().any(|c| matches!(
+                    c,
+                    std::path::Component::ParentDir
+                        | std::path::Component::RootDir
+                        | std::path::Component::Prefix(_)
+                )),
             "压缩包路径越界"
         );
         let ty = entry.header().entry_type();
@@ -301,7 +304,13 @@ pub fn unpack(archive: &Path, target: &Path) -> Result<PathBuf> {
         }
         if ty.is_symlink() || ty.is_hard_link() {
             let link = entry.link_name()?.context("链接目标为空")?.into_owned();
-            anyhow::ensure!(!link.is_absolute(), "链接目标越界");
+            anyhow::ensure!(
+                !link.components().any(|c| matches!(
+                    c,
+                    std::path::Component::RootDir | std::path::Component::Prefix(_)
+                )),
+                "链接目标越界"
+            );
             let combined = if ty.is_symlink() {
                 path.parent().unwrap_or(Path::new("")).join(&link)
             } else {

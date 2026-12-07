@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -52,6 +55,33 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
       - run: npm ci
       - run: npm run tauri build -- --bundles ${{ matrix.bundles }}
+      - name: Windows install and launch smoke test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = @(Get-ChildItem target/release/bundle/nsis/*.exe)
+          if ($installer.Count -ne 1) { throw 'Expected one Windows installer' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'pqs-install-smoke'
+          $setup = Start-Process -FilePath $installer[0].FullName -ArgumentList @('/S', "/D=$installDir") -Wait -PassThru
+          if ($setup.ExitCode -notin @(0, 3010)) { throw "Installer failed: $($setup.ExitCode)" }
+          $executable = Join-Path $installDir 'php-quick-start.exe'
+          if (!(Test-Path $executable)) { throw 'Installed application is missing' }
+          $env:PQS_DATA_DIR = Join-Path $env:RUNNER_TEMP 'pqs-launch-smoke-data'
+          $app = Start-Process -FilePath $executable -PassThru
+          try {
+            Start-Sleep -Seconds 10
+            $app.Refresh()
+            if ($app.HasExited) { throw "Application exited: $($app.ExitCode)" }
+            if (!(Test-Path (Join-Path $env:PQS_DATA_DIR 'app.sqlite'))) { throw 'Application backend did not initialize' }
+            Write-Output 'Windows silent installation and application backend startup passed.'
+          } finally {
+            Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+          }
+          $uninstaller = Join-Path $installDir 'uninstall.exe'
+          if (!(Test-Path $uninstaller)) { throw 'Uninstaller is missing' }
+          $uninstall = Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait -PassThru
+          if ($uninstall.ExitCode -ne 0) { throw "Uninstaller failed: $($uninstall.ExitCode)" }
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}

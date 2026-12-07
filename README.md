@@ -4,6 +4,10 @@
 
 当前为 **0.1.0 首个可运行测试版**，不代表 [完整开发计划](DEVELOPMENT_PLAN.md) 已全部完成。实际交付范围、平台验证与剩余工作见 [开发状态](docs/IMPLEMENTATION_STATUS.md)。
 
+## 安装包下载
+
+Windows x64 安装程序与 macOS Universal 安装包发布在 [GitHub Releases](https://github.com/fangzhouxiaohai/php-quick-start/releases)。当前为预发布测试版，Windows 未签名，Mac 未进行 Developer ID 签名、公证。
+
 ## Mac 安装
 
 安装包放在 [`artifacts/`](artifacts/)：打开 DMG，将 **PHP Quick Start** 拖入 Applications。Universal 安装包同时包含 Apple Silicon 和 Intel 可执行代码；本轮实际运行测试使用 Apple Silicon。

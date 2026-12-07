@@ -27,6 +27,13 @@ pub struct Inner {
     pub http: reqwest::Client,
     pub server: bool,
 }
+impl Drop for Inner {
+    fn drop(&mut self) {
+        // Release explicitly: a concurrently spawned child may briefly inherit the descriptor
+        // before close-on-exec runs. The lock belongs to this state, not that child.
+        let _ = fs2::FileExt::unlock(&self._instance_lock);
+    }
+}
 pub type State = Arc<Inner>;
 
 pub struct OwnedProcess {
@@ -150,6 +157,10 @@ impl Inner {
         });
         // A persisted running flag is not proof that a process is alive after restart.
         for mut p in state.list::<Project>("project")? {
+            let original: serde_json::Value = state.get("project", &p.id)?;
+            if original.get("frontend_path").is_none() {
+                p.layout_version = 1;
+            }
             p.status = "stopped".into();
             state.put("project", &p.id, &p)?;
         }
@@ -253,6 +264,19 @@ impl Inner {
         Ok(t)
     }
     pub fn log(&self, id: &str, line: &str) {
+        use std::io::Write;
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.root.join("logs").join(format!("{id}.log")))
+        {
+            let _ = writeln!(
+                file,
+                "{}  {}",
+                chrono::Local::now().format("%H:%M:%S"),
+                line
+            );
+        }
         if let Ok(mut t) = self.get::<Task>("task", id) {
             t.log.push_str(&format!(
                 "{}  {}\n",

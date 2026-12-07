@@ -1,0 +1,48 @@
+{
+  "results": [
+    {
+      "test": "Backend and multiple frontend workspace detection",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Real Composer platform requirements including GD, iconv, ZIP and zlib",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "GD captcha endpoint through PHP-FPM and frontend API proxy",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Actual Vite frontend HTML served",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Empty database SQL initialization and ThinkPHP schema upgrade",
+      "status": "passed",
+      "detail": "23 tables"
+    },
+    {
+      "test": "Real browser renders RuoYi login and captcha image",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Joint stop releases frontend and backend ports",
+      "status": "passed",
+      "detail": ""
+    },
+    {
+      "test": "Restart preserves initialized database",
+      "status": "passed",
+      "detail": ""
+    }
+  ],
+  "frontend_port": 5174,
+  "backend_port": 8083,
+  "note": "Real isolated RuoYi source copy; Windows runtime installation not covered",
+  "tested_at": "2026-12-08"
+}

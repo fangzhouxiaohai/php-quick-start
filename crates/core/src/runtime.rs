@@ -9,12 +9,29 @@ use std::{
 use tokio::{io::AsyncWriteExt, process::Command};
 
 pub fn catalog() -> Value {
-    json!({"php":["8.6","8.5","8.4","8.3","8.2","8.1","8.0","7.4","7.3","7.2","7.1","7.0","5.6"],"nginx":["stable","mainline","1.28","1.26","1.24"],"mysql":["26.10","9.7","8.4","8.0","5.7"],"redis":["8.12","8.2","8.0","7.4","7.2","7.0","6.2","6.0","5.0"],"composer":["latest","2.2"],"platform":std::env::consts::OS,"arch":std::env::consts::ARCH})
+    json!({"node":["24","22","20"],"php":["8.6","8.5","8.4","8.3","8.2","8.1","8.0","7.4","7.3","7.2","7.1","7.0","5.6"],"nginx":["stable","mainline","1.28","1.26","1.24"],"mysql":["26.10","9.7","8.4","8.0","5.7"],"redis":["8.12","8.2","8.0","7.4","7.2","7.0","6.2","6.0","5.0"],"composer":["latest","2.2"],"platform":std::env::consts::OS,"arch":std::env::consts::ARCH})
+}
+pub fn node_npm_cli(bin: &Path) -> Option<PathBuf> {
+    let bin = bin.canonicalize().ok()?;
+    let folder = bin.parent()?;
+    let prefix = if cfg!(windows) {
+        folder
+    } else {
+        folder.parent()?
+    };
+    [
+        prefix.join("lib/node_modules/npm/bin/npm-cli.js"),
+        prefix.join("node_modules/npm/bin/npm-cli.js"),
+        prefix.join("share/nodejs/npm/bin/npm-cli.js"),
+        folder.join("npm").canonicalize().unwrap_or_default(),
+    ]
+    .into_iter()
+    .find(|p| p.is_file() && p.file_name().is_some_and(|n| n == "npm-cli.js"))
 }
 pub async fn discover(s: &State) -> Result<Vec<Runtime>> {
     let mut existing = s.list::<Runtime>("runtime")?;
     // Externally detected programs remain external; installing does not replace them.
-    for component in ["php", "nginx", "mysql", "redis"] {
+    for component in ["php", "nginx", "mysql", "redis", "node"] {
         let binary = match component {
             "redis" => "redis-server",
             "mysql" => "mysqld",
@@ -36,7 +53,10 @@ pub async fn discover(s: &State) -> Result<Vec<Runtime>> {
             .map(PathBuf::from),
         );
         for bin in candidates {
-            if !bin.is_file() || existing.iter().any(|r| r.bin == bin.to_string_lossy()) {
+            if !bin.is_file()
+                || (component == "node" && node_npm_cli(&bin).is_none())
+                || existing.iter().any(|r| r.bin == bin.to_string_lossy())
+            {
                 continue;
             }
             let arg = if component == "nginx" {
@@ -73,7 +93,10 @@ pub async fn discover(s: &State) -> Result<Vec<Runtime>> {
     }
     Ok(existing
         .into_iter()
-        .filter(|r| Path::new(&r.bin).is_file())
+        .filter(|r| {
+            Path::new(&r.bin).is_file()
+                && (r.component != "node" || node_npm_cli(Path::new(&r.bin)).is_some())
+        })
         .collect())
 }
 pub fn parse_version(text: &str) -> Option<String> {
@@ -91,10 +114,15 @@ pub fn matches(actual: &str, wanted: &str) -> bool {
     wanted == "latest" || actual == wanted || actual.starts_with(&format!("{wanted}."))
 }
 pub fn find(s: &State, component: &str, version: &str) -> Result<Runtime> {
-    s.list::<Runtime>("runtime")?
+    let mut runtimes = s.list::<Runtime>("runtime")?;
+    runtimes.sort_by_key(|r| (!r.managed, std::cmp::Reverse(version_tuple(&r.version))));
+    runtimes
         .into_iter()
         .find(|r| {
-            r.component == component && matches(&r.version, version) && Path::new(&r.bin).is_file()
+            r.component == component
+                && matches(&r.version, version)
+                && Path::new(&r.bin).is_file()
+                && (component != "node" || node_npm_cli(Path::new(&r.bin)).is_some())
         })
         .context(format!("缺少 {component} {version}"))
 }
@@ -218,12 +246,29 @@ pub async fn download(
             .truncate(!resume)
             .open(&partial)
             .await?;
+        let mut last_progress = std::time::Instant::now();
         loop {
             match response.chunk().await {
                 Ok(Some(chunk)) => {
                     size += chunk.len() as u64;
                     anyhow::ensure!(size < 4 * 1024 * 1024 * 1024u64, "下载超出 4 GB 限制");
                     file.write_all(&chunk).await?;
+                    if last_progress.elapsed().as_secs() >= 2 {
+                        s.log(
+                            task,
+                            &if let Some(total) = total {
+                                format!(
+                                    "下载进度 {:.1}% · {} / {} MB",
+                                    size as f64 / total.max(1) as f64 * 100.0,
+                                    size / 1048576,
+                                    total / 1048576
+                                )
+                            } else {
+                                format!("已下载 {} MB", size / 1048576)
+                            },
+                        );
+                        last_progress = std::time::Instant::now();
+                    }
                 }
                 Ok(None) => {
                     completed = total.is_none_or(|n| n == size);
@@ -260,9 +305,12 @@ pub async fn download(
     }
     let actual = hex::encode(hash.finalize());
     if let Some(expected) = expected {
+        if !actual.eq_ignore_ascii_case(expected.trim()) {
+            let _ = std::fs::remove_file(&partial);
+        }
         anyhow::ensure!(
             actual.eq_ignore_ascii_case(expected.trim()),
-            "下载摘要校验失败"
+            "下载摘要校验失败：期望 {expected}，实际 {actual}"
         )
     }
     let size = std::fs::metadata(&partial)?.len();
@@ -399,10 +447,114 @@ async fn php_release(s: &State, branch: &str) -> Result<(String, String, String)
             .into(),
     ))
 }
+pub async fn php_extensions(php: &Runtime) -> Result<Vec<String>> {
+    let output = Command::new(&php.bin)
+        .arg("-m")
+        .kill_on_drop(true)
+        .output()
+        .await?;
+    anyhow::ensure!(
+        output.status.success(),
+        "无法读取 PHP 扩展列表：{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty() && !s.starts_with('['))
+        .collect())
+}
+pub fn extensions_repairable(branch: &str, missing: &[String]) -> bool {
+    version_tuple(branch) >= (7, 4, 0)
+        && missing.iter().all(|e| {
+            [
+                "bcmath",
+                "ctype",
+                "curl",
+                "dom",
+                "fileinfo",
+                "filter",
+                "gd",
+                "iconv",
+                "json",
+                "libxml",
+                "mbstring",
+                "mysqli",
+                "openssl",
+                "pdo",
+                "pdo_mysql",
+                "pdo_sqlite",
+                "phar",
+                "session",
+                "simplexml",
+                "sqlite3",
+                "tokenizer",
+                "xml",
+                "xmlreader",
+                "xmlwriter",
+                "zip",
+                "zlib",
+            ]
+            .contains(&e.as_str())
+        })
+}
+pub async fn ensure_php_extensions(
+    s: &State,
+    task: &str,
+    branch: &str,
+    required: &[String],
+) -> Result<Runtime> {
+    let php = find(s, "php", branch)?;
+    let modules = php_extensions(&php).await?;
+    let missing = required
+        .iter()
+        .filter(|e| !modules.contains(&e.to_ascii_lowercase()))
+        .cloned()
+        .collect::<Vec<_>>();
+    if missing.is_empty() {
+        return Ok(php);
+    }
+    anyhow::ensure!(
+        extensions_repairable(branch, &missing),
+        "缺少 PHP 扩展：{}；当前自动安装不支持这些扩展，请选择已启用扩展的 PHP 环境",
+        missing.join("、")
+    );
+    s.log(
+        task,
+        &format!(
+            "补齐 PHP 扩展：{}；安装独立完整环境，保留原环境",
+            missing.join("、")
+        ),
+    );
+    let php = install_inner(s, task, "php", branch, true).await?;
+    let modules = php_extensions(&php).await?;
+    let missing = required
+        .iter()
+        .filter(|e| !modules.contains(&e.to_ascii_lowercase()))
+        .cloned()
+        .collect::<Vec<_>>();
+    anyhow::ensure!(
+        missing.is_empty(),
+        "PHP 安装后仍缺少扩展：{}",
+        missing.join("、")
+    );
+    Ok(php)
+}
 pub async fn install(s: &State, task: &str, component: &str, branch: &str) -> Result<Runtime> {
+    install_inner(s, task, component, branch, false).await
+}
+async fn install_inner(
+    s: &State,
+    task: &str,
+    component: &str,
+    branch: &str,
+    repair: bool,
+) -> Result<Runtime> {
     let _guard = s.installation.lock().await;
-    if let Ok(r) = find(s, component, branch) {
-        return Ok(r);
+    if !repair {
+        if let Ok(r) = find(s, component, branch) {
+            return Ok(r);
+        }
     }
     let catalog = catalog();
     anyhow::ensure!(
@@ -413,19 +565,23 @@ pub async fn install(s: &State, task: &str, component: &str, branch: &str) -> Re
     );
     let scratch = s.root.join("cache").join(uuid::Uuid::new_v4().to_string());
     std::fs::create_dir_all(&scratch)?;
-    let prefix = s
-        .root
-        .join("runtimes")
-        .join(format!("{component}-{branch}"));
+    let prefix = s.root.join("runtimes").join(
+        if component == "php" && version_tuple(branch) >= (7, 4, 0) {
+            format!("php-{branch}-full-v1")
+        } else {
+            format!("{component}-{branch}")
+        },
+    );
     let jobs = std::thread::available_parallelism()
         .map(|x| x.get().min(8))
         .unwrap_or(2)
         .to_string();
     let result: Result<Runtime> = async {
-        if cfg!(windows) && component != "composer" {
+        if cfg!(windows) && component != "composer" && component != "node" {
             return install_windows(s, task, component, branch, &prefix, &scratch).await;
         }
         let (version, bin, origin) = match component {
+            "node" => install_node(s, task, branch, &prefix, &scratch).await?,
             "php" => {
                 let (version, url, sha) = php_release(s, branch).await?;
                 let src = source(s, task, &url, Some(&sha), &scratch.join("php")).await?;
@@ -452,12 +608,21 @@ pub async fn install(s: &State, task: &str, component: &str, branch: &str) -> Re
                     "--enable-mbstring",
                     "--disable-mbregex",
                     "--without-pear",
-                    "--without-iconv",
                 ]);
                 configure.push(format!("--prefix={}", prefix.display()));
                 let env = if version_tuple(branch) >= (7, 4, 0) {
                     let env = build_dependencies(s, task).await?;
+                    build_php_image_dependencies(s, task, &env).await?;
+                    configure.push(format!(
+                        "--with-iconv={}",
+                        s.root.join("toolchain/deps").display()
+                    ));
                     configure.extend(args(&[
+                        "--with-zlib",
+                        "--enable-gd",
+                        "--with-jpeg",
+                        "--with-freetype",
+                        "--with-zip",
                         "--with-openssl",
                         "--with-curl",
                         "--with-libxml",
@@ -671,7 +836,25 @@ pub async fn install(s: &State, task: &str, component: &str, branch: &str) -> Re
 }
 
 fn private_ini(path: &Path) -> Result<()> {
-    crate::state::private_file(path,b"[PHP]\ndate.timezone=Asia/Shanghai\nmemory_limit=256M\npost_max_size=64M\nupload_max_filesize=64M\nexpose_php=Off\n")
+    if path.exists() {
+        return Ok(());
+    }
+    let mut text="[PHP]\ndate.timezone=Asia/Shanghai\nmemory_limit=256M\npost_max_size=64M\nupload_max_filesize=64M\nlog_errors=On\nexpose_php=Off\n".to_string();
+    if let Some(lib) = path.parent() {
+        if let Ok(entries) = std::fs::read_dir(lib.join("php/extensions")) {
+            if let Some(extension) = entries
+                .filter_map(|e| e.ok())
+                .map(|e| e.path().join("opcache.so"))
+                .find(|p| p.is_file())
+            {
+                text.push_str(&format!(
+                    "zend_extension=\"{}\"\nopcache.enable=1\n",
+                    extension.to_string_lossy().replace('\\', "/")
+                ));
+            }
+        }
+    }
+    crate::state::private_file(path, text.as_bytes())
 }
 
 async fn github_source(
@@ -898,6 +1081,314 @@ async fn build_dependencies(s: &State, task: &str) -> Result<Vec<(String, String
     Ok(env)
 }
 
+async fn cmake_tool(s: &State, task: &str) -> Result<PathBuf> {
+    if Command::new("cmake")
+        .arg("--version")
+        .output()
+        .await
+        .is_ok_and(|o| o.status.success())
+    {
+        return Ok("cmake".into());
+    }
+    let base = s.root.join("toolchain/cmake");
+    let relative = if cfg!(target_os = "macos") {
+        "CMake.app/Contents/bin/cmake"
+    } else {
+        "bin/cmake"
+    };
+    let binary = base.join(relative);
+    if binary.is_file() {
+        return Ok(binary);
+    }
+    let release: Value = s
+        .http
+        .get("https://api.github.com/repos/Kitware/CMake/releases/latest")
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    let suffix = if cfg!(target_os = "macos") {
+        "macos-universal.tar.gz"
+    } else if cfg!(target_arch = "aarch64") {
+        "linux-aarch64.tar.gz"
+    } else {
+        "linux-x86_64.tar.gz"
+    };
+    let assets = release["assets"].as_array().context("CMake 发行附件缺失")?;
+    let asset = assets
+        .iter()
+        .find(|a| a["name"].as_str().is_some_and(|n| n.ends_with(suffix)))
+        .context("没有当前平台的官方 CMake 包")?;
+    let sums = assets
+        .iter()
+        .find(|a| {
+            a["name"]
+                .as_str()
+                .is_some_and(|n| n.ends_with("SHA-256.txt"))
+        })
+        .context("CMake 摘要文件缺失")?;
+    let text = s
+        .http
+        .get(sums["browser_download_url"].as_str().unwrap())
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    let name = asset["name"].as_str().unwrap();
+    let sha = text
+        .lines()
+        .find_map(|l| {
+            let mut p = l.split_whitespace();
+            let hash = p.next()?;
+            let filename = p.next()?;
+            if filename.trim_start_matches('*') == name {
+                Some(hash)
+            } else {
+                None
+            }
+        })
+        .context("CMake 摘要缺失")?;
+    let work = s
+        .root
+        .join("cache")
+        .join(format!("cmake-{}", uuid::Uuid::new_v4()));
+    let extracted = source(
+        s,
+        task,
+        asset["browser_download_url"].as_str().unwrap(),
+        Some(sha),
+        &work,
+    )
+    .await?;
+    std::fs::rename(extracted, &base)?;
+    anyhow::ensure!(binary.is_file(), "CMake 解压后缺少执行程序");
+    Ok(binary)
+}
+async fn build_php_image_dependencies(
+    s: &State,
+    task: &str,
+    env: &[(String, String)],
+) -> Result<()> {
+    let prefix = s.root.join("toolchain/deps");
+    let work = s.root.join("cache/build-deps");
+    let jobs = std::thread::available_parallelism()
+        .map(|v| v.get().min(8))
+        .unwrap_or(2)
+        .to_string();
+    for (name, marker, url, sha, extra) in [
+        (
+            "iconv",
+            "lib/libiconv.a",
+            "https://ftp.gnu.org/pub/gnu/libiconv/libiconv-1.18.tar.gz",
+            None,
+            vec![],
+        ),
+        (
+            "png",
+            "lib/libpng.a",
+            "https://codeload.github.com/pnggroup/libpng/tar.gz/refs/tags/v1.6.59",
+            Some("2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5"),
+            vec![],
+        ),
+        (
+            "jpeg",
+            "lib/libjpeg.a",
+            "https://www.ijg.org/files/jpegsrc.v10.tar.gz",
+            None,
+            vec![],
+        ),
+        (
+            "freetype",
+            "lib/libfreetype.a",
+            "https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.xz",
+            None,
+            vec![
+                "--without-harfbuzz",
+                "--without-brotli",
+                "--without-bzip2",
+                "--without-png",
+            ],
+        ),
+    ] {
+        if prefix.join(marker).is_file() {
+            continue;
+        }
+        s.log(task, &format!("构建 PHP 图像依赖 {name}"));
+        let src = source(s, task, url, sha, &work.join(name)).await?;
+        let mut cfg = vec![
+            format!("--prefix={}", prefix.display()),
+            "--disable-shared".into(),
+            "--enable-static".into(),
+            "--with-pic".into(),
+        ];
+        cfg.extend(extra.into_iter().map(String::from));
+        run(s, task, &src.join("configure"), &cfg, Some(&src), env).await?;
+        run(
+            s,
+            task,
+            Path::new("make"),
+            &["-j".into(), jobs.clone()],
+            Some(&src),
+            env,
+        )
+        .await?;
+        run(
+            s,
+            task,
+            Path::new("make"),
+            &args(&["install"]),
+            Some(&src),
+            env,
+        )
+        .await?;
+    }
+    if !prefix.join("lib/libzip.a").is_file() {
+        let cmake = cmake_tool(s, task).await?;
+        let src = source(
+            s,
+            task,
+            "https://libzip.org/download/libzip-1.12.1.tar.xz",
+            None,
+            &work.join("libzip"),
+        )
+        .await?;
+        let build = src.join("pqs-build");
+        let mut cfg = vec![
+            "-S".into(),
+            src.to_string_lossy().into(),
+            "-B".into(),
+            build.to_string_lossy().into(),
+            format!("-DCMAKE_INSTALL_PREFIX={}", prefix.display()),
+            "-DCMAKE_INSTALL_LIBDIR=lib".into(),
+            "-DCMAKE_POSITION_INDEPENDENT_CODE=ON".into(),
+            "-DCMAKE_BUILD_TYPE=Release".into(),
+        ];
+        for option in [
+            "BUILD_SHARED_LIBS",
+            "ENABLE_COMMONCRYPTO",
+            "ENABLE_GNUTLS",
+            "ENABLE_MBEDTLS",
+            "ENABLE_OPENSSL",
+            "ENABLE_BZIP2",
+            "ENABLE_LZMA",
+            "ENABLE_ZSTD",
+            "BUILD_TOOLS",
+            "BUILD_REGRESS",
+            "BUILD_EXAMPLES",
+            "BUILD_DOC",
+        ] {
+            cfg.push(format!("-D{option}=OFF"));
+        }
+        run(s, task, &cmake, &cfg, Some(&src), env).await?;
+        run(
+            s,
+            task,
+            &cmake,
+            &[
+                "--build".into(),
+                build.to_string_lossy().into(),
+                "--parallel".into(),
+                jobs,
+            ],
+            Some(&src),
+            env,
+        )
+        .await?;
+        run(
+            s,
+            task,
+            &cmake,
+            &["--install".into(), build.to_string_lossy().into()],
+            Some(&src),
+            env,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn install_node(
+    s: &State,
+    task: &str,
+    branch: &str,
+    prefix: &Path,
+    scratch: &Path,
+) -> Result<(String, PathBuf, String)> {
+    let releases: Value = s
+        .http
+        .get("https://nodejs.org/dist/index.json")
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    let release = releases
+        .as_array()
+        .context("Node.js 版本索引无效")?
+        .iter()
+        .find(|r| {
+            r["version"]
+                .as_str()
+                .is_some_and(|v| matches(v.trim_start_matches('v'), branch))
+        })
+        .context("官方未提供所选 Node.js 版本")?;
+    let version = release["version"].as_str().unwrap();
+    let os = if cfg!(windows) {
+        "win"
+    } else if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    };
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "x64"
+    };
+    let name = format!(
+        "node-{version}-{os}-{arch}.{}",
+        if cfg!(windows) { "zip" } else { "tar.xz" }
+    );
+    let origin = format!("https://nodejs.org/dist/{version}/{name}");
+    let sums = s
+        .http
+        .get(format!("https://nodejs.org/dist/{version}/SHASUMS256.txt"))
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    let hash = sums
+        .lines()
+        .find_map(|l| {
+            let mut it = l.split_whitespace();
+            let sha = it.next()?;
+            if it.next()? == name {
+                Some(sha)
+            } else {
+                None
+            }
+        })
+        .context("Node.js 包缺少官方 SHA256")?;
+    let archive = scratch.join(&name);
+    download(s, task, &origin, &archive, Some(hash)).await?;
+    let extracted = if cfg!(windows) {
+        unzip(&archive, &scratch.join("node"))?
+    } else {
+        unpack(&archive, &scratch.join("node"))?
+    };
+    anyhow::ensure!(!prefix.exists(), "Node.js 安装目录已存在，请检查失败目录");
+    std::fs::rename(extracted, prefix)?;
+    let bin = prefix.join(if cfg!(windows) {
+        "node.exe"
+    } else {
+        "bin/node"
+    });
+    Ok((version.trim_start_matches('v').into(), bin, origin))
+}
+
 async fn install_mysql(
     s: &State,
     task: &str,
@@ -979,11 +1470,15 @@ async fn install_mysql(
 
 pub async fn register(s: &State, component: &str, bin: &str) -> Result<Runtime> {
     anyhow::ensure!(
-        ["php", "nginx", "mysql", "redis", "composer"].contains(&component),
+        ["php", "nginx", "mysql", "redis", "composer", "node"].contains(&component),
         "不支持的组件"
     );
     let path = Path::new(bin).canonicalize()?;
     anyhow::ensure!(path.is_file(), "请选择可执行文件");
+    anyhow::ensure!(
+        component != "node" || node_npm_cli(&path).is_some(),
+        "所选 Node.js 缺少 npm，请选择完整 Node.js 环境或由软件自动安装"
+    );
     let arg = if component == "nginx" {
         "-v"
     } else {
@@ -1072,7 +1567,13 @@ async fn install_windows(
     let archive = scratch.join("download.zip");
     download(s, task, &url, &archive, sha.as_deref()).await?;
     let extracted = unzip(&archive, &scratch.join("extracted"))?;
-    anyhow::ensure!(!prefix.exists(), "安装目标已存在，请先处理失败目录");
+    if prefix.exists() {
+        anyhow::ensure!(
+            !prefix.join(binary).exists(),
+            "完整环境目录已存在，请先停止使用该环境的项目并检查安装目录"
+        );
+        std::fs::remove_dir_all(prefix)?;
+    }
     std::fs::rename(extracted, prefix)?;
     let bin = prefix.join(binary);
     anyhow::ensure!(bin.is_file(), "安装包缺少可执行文件");
@@ -1090,6 +1591,9 @@ async fn install_windows(
             "openssl",
             "fileinfo",
             "intl",
+            "gd",
+            "gd2",
+            "zip",
         ] {
             if prefix.join("ext").join(format!("php_{ext}.dll")).exists() {
                 ini.push_str(&format!("extension=php_{ext}.dll\n"));
@@ -1126,6 +1630,56 @@ async fn install_windows(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    #[ignore = "network download diagnostic"]
+    async fn probe_png_download() {
+        let tmp = tempfile::tempdir().unwrap();
+        let s = crate::state::Inner::open(tmp.path().into(), false).unwrap();
+        let t = s.task("PNG 下载检查", "test").unwrap();
+        let url = "https://codeload.github.com/pnggroup/libpng/tar.gz/refs/tags/v1.6.59";
+        let response = s.http.get(url).send().await.unwrap();
+        println!(
+            "status={} type={:?}",
+            response.status(),
+            response.headers().get("content-type")
+        );
+        let bytes = response.bytes().await.unwrap();
+        println!(
+            "length={} magic={:?} hash={}",
+            bytes.len(),
+            &bytes[..bytes.len().min(12)],
+            hex::encode(Sha256::digest(&bytes))
+        );
+        download(
+            &s,
+            &t.id,
+            url,
+            &tmp.path().join("png.tar.xz"),
+            Some("2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5"),
+        )
+        .await
+        .unwrap();
+    }
+    #[test]
+    fn node_requires_complete_npm_environment() {
+        let dir = tempfile::tempdir().unwrap();
+        let node = dir.path().join(if cfg!(windows) {
+            "node.exe"
+        } else {
+            "bin/node"
+        });
+        std::fs::create_dir_all(node.parent().unwrap()).unwrap();
+        std::fs::write(&node, b"node").unwrap();
+        assert!(node_npm_cli(&node).is_none());
+        let npm = dir.path().join(if cfg!(windows) {
+            "node_modules/npm/bin/npm-cli.js"
+        } else {
+            "lib/node_modules/npm/bin/npm-cli.js"
+        });
+        std::fs::create_dir_all(npm.parent().unwrap()).unwrap();
+        std::fs::write(&npm, b"npm").unwrap();
+        assert_eq!(node_npm_cli(&node).unwrap(), npm.canonicalize().unwrap());
+    }
     #[test]
     fn versions() {
         assert_eq!(parse_version("PHP 8.4.16 (cli)"), Some("8.4.16".into()));

@@ -2,7 +2,7 @@
 
 导入 PHP 项目，检测所需环境，确认后安装并启动。桌面客户端与服务器网页端共用 Rust 核心。
 
-当前为 **0.1.0 首个可运行测试版**，不代表 [完整开发计划](DEVELOPMENT_PLAN.md) 已全部完成。实际交付范围、平台验证与剩余工作见 [开发状态](docs/IMPLEMENTATION_STATUS.md)。
+当前为 **0.2.0 可运行测试版**，不代表 [完整开发计划](DEVELOPMENT_PLAN.md) 已全部完成。实际交付范围、平台验证与剩余工作见 [开发状态](docs/IMPLEMENTATION_STATUS.md)。
 
 ## 安装包下载
 
@@ -17,6 +17,26 @@ Windows x64 安装程序与 macOS Universal 安装包发布在 [GitHub Releases]
 运行环境按需下载，不包含在 DMG 中。当前 macOS 的 PHP / Nginx 使用官方源码构建，需要 Xcode Command Line Tools；MySQL 下载官方平台包。首次安装会比后续启动耗时，日志展示下载和编译过程。支持添加已有的完整 PHP、Nginx、MySQL 环境。
 
 关闭窗口后应用保留在托盘，项目与计划任务继续运行；从托盘菜单可重新打开或退出。退出应用会停止其管理的本地服务。电脑关机、休眠或应用退出期间不执行计划任务。
+
+## 导入前后端项目
+
+选择包含 `backend/` 和前端目录的共同根目录。程序会定位 PHP 后端，读取 Composer 约束、前端依赖与 Node.js 要求，默认选择一个已适配的前端；多个前端可在“项目设置 → 前端项目”切换。
+
+确认方案后安装完整运行环境、准备 MySQL / Redis、生成连接配置并安装依赖。识别到的初始化 SQL 会列入方案，只有空库才执行。RuoYi-ThinkPHP 的已识别升级命令会在服务就绪后执行。前端使用独立生成的 Vite 启动 / 代理文件，原有 Vite 配置不改写。停止项目会同时停止前后端及其托管服务。
+
+旧版项目可先停止后点击“重新检测”。手动选定的 PHP 版本保留；不兼容时，可在启动方案点击“采用推荐版本”。本次 RuoYi 锁定依赖实际要求 PHP ≥8.4.1，不能只依据项目说明中的 ≥8.2。
+
+当前前端自动启动覆盖 **Vite 开发服务**，适合本地开发；生产构建、静态资源部署、其他前端启动器和复杂工作区尚需完善。不要将开发服务器等同于正式生产部署。
+
+## PHP 与运行环境管理
+
+“运行环境 → 已登记环境”提供中文 PHP 配置表单，按运行限制、文件上传、错误日志、安全及时区等分组。每项显示用途；保存前调用 PHP 校验并备份原配置，重启项目生效。
+
+扩展管理显示当前已启用项，并支持安装目录列出的常用扩展。缺扩展的旧 PHP 可安装独立完整环境，外部程序保留。全量 PECL 扩展管理尚未完成。
+
+全部组件提供卸载 / 移除登记。卸载会展示目录、校验项目引用，只删除软件管理目录中的对应运行环境；网站、数据库和 Redis 数据保留。外部环境仅移除登记。
+
+安装日志每 800 毫秒独立刷新并默认跟随最新行；向上翻看时暂停跟随，可回到底部或点击“回到最新日志”恢复。
 
 ## 当前功能
 
@@ -95,7 +115,7 @@ npm test
 cargo test -p pqs-core install_lego_cli -- --ignored --nocapture
 ```
 
-测试数据与随机测试密码位于被 Git 忽略的 `.pqs-test/`。测试结果见 [acceptance-results.json](docs/acceptance-results.json)，实际页面截图见 [docs/screenshots](docs/screenshots)。
+测试数据与随机测试密码位于被 Git 忽略的 `.pqs-test/`。测试结果见 [acceptance-results.json](docs/acceptance-results.json)，实际页面截图见 [docs/screenshots](docs/screenshots)。0.2.0 的真实前后端验收见 [workspace-acceptance-results.json](docs/workspace-acceptance-results.json) 和 [交付记录](docs/DELIVERY_REPORT_0.2.0.md)。
 
 ## 打包
 

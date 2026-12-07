@@ -211,7 +211,7 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
     }
     match (method.as_str(), parts.as_slice()) {
         ("GET", ["overview"]) => Ok(
-            json!({"platform":std::env::consts::OS,"arch":std::env::consts::ARCH,"mode":if s.server{"server"}else{"desktop"},"version":env!("CARGO_PKG_VERSION"),"data_dir":s.root,"projects":s.list::<Project>("project")?,"tasks":s.list::<Task>("task")?,"runtimes":crate::runtime::discover(&s).await?,"jobs":s.list::<Job>("job")?,"certificates":s.list::<Certificate>("certificate")?}),
+            json!({"platform":std::env::consts::OS,"arch":std::env::consts::ARCH,"mode":if s.server{"server"}else{"desktop"},"version":env!("CARGO_PKG_VERSION"),"data_dir":s.root,"projects":s.list::<Project>("project")?,"tasks":s.list::<Task>("task")?.into_iter().map(|mut task|{task.log.clear();task}).collect::<Vec<_>>(),"runtimes":crate::runtime::discover(&s).await?,"jobs":s.list::<Job>("job")?,"certificates":s.list::<Certificate>("certificate")?}),
         ),
         ("GET", ["projects"]) => Ok(json!(s.list::<Project>("project")?)),
         ("POST", ["projects", "import"]) => {
@@ -235,19 +235,60 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
             }
         }
         ("POST", ["projects", id, "detect"]) => {
+            let raw = s.get::<Value>("project", id)?;
             let old = s.get::<Project>("project", id)?;
-            let mut new = crate::detect::scan(std::path::Path::new(&old.path))?;
+            anyhow::ensure!(
+                !["running", "app_error"].contains(&old.status.as_str())
+                    && !s.operations.lock().await.contains(&format!("project:{id}")),
+                "请先停止项目，再重新检测"
+            );
+            let mut fresh = crate::detect::scan(std::path::Path::new(&old.path))?;
+            let initial_sql = fresh.database_init_file.clone();
+            let frontend = fresh.frontend_path.clone();
+            let node = fresh.node.clone();
+            let proxy = fresh.frontend_proxy.clone();
+            let script = fresh.frontend_script.clone();
+            let mysql = fresh.needs_mysql;
             if old.manual {
-                new = Project {
-                    detected: new.detected,
-                    ..old
-                }
+                fresh = Project {
+                    detected: fresh.detected,
+                    workspace_root: fresh.workspace_root,
+                    ..old.clone()
+                };
             } else {
-                new.id = old.id;
-                new.port = old.port;
+                fresh.id = old.id.clone();
+                fresh.port = old.port;
+                fresh.db_port = old.db_port;
+                fresh.redis_port = old.redis_port;
+                fresh.frontend_port = old.frontend_port;
             }
-            s.put("project", &new.id, &new)?;
-            Ok(json!(new))
+            if raw.get("frontend_path").is_none() || old.layout_version < 2 {
+                fresh.frontend_path = frontend;
+                fresh.node = node;
+                fresh.frontend_proxy = proxy;
+                fresh.frontend_script = script;
+                let projects = s.list::<Project>("project")?;
+                fresh.frontend_port = (5173..65000)
+                    .find(|port| {
+                        !projects.iter().any(|p| {
+                            p.id != old.id
+                                && [p.port, p.db_port, p.redis_port, p.frontend_port].contains(port)
+                        }) && std::net::TcpListener::bind(("127.0.0.1", *port)).is_ok()
+                    })
+                    .context("没有可用前端端口")?;
+                if old.detected["env_exists"] == false
+                    && fresh.detected["env_exists"] == false
+                    && old.database_mode != "external"
+                {
+                    fresh.needs_mysql = mysql;
+                }
+            }
+            if raw.get("database_init_file").is_none() || old.layout_version < 2 {
+                fresh.database_init_file = initial_sql;
+            }
+            fresh.layout_version = 2;
+            s.put("project", &fresh.id, &fresh)?;
+            Ok(json!(fresh))
         }
         ("PUT", ["projects", id]) => {
             anyhow::ensure!(
@@ -359,23 +400,30 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
                 .insert(t.id.clone(), handle.abort_handle());
             Ok(json!(t))
         }
-        ("DELETE", ["runtimes", id]) => {
-            let r = s.get::<Runtime>("runtime", id)?;
-            anyhow::ensure!(
-                !s.list::<Project>("project")?
-                    .iter()
-                    .any(|p| match r.component.as_str() {
-                        "php" => crate::runtime::matches(&r.version, &p.php),
-                        "nginx" => crate::runtime::matches(&r.version, &p.nginx),
-                        "mysql" => p.needs_mysql && crate::runtime::matches(&r.version, &p.mysql),
-                        "redis" => p.needs_redis && crate::runtime::matches(&r.version, &p.redis),
-                        _ => false,
-                    }),
-                "版本被项目引用，请先修改关联项目"
-            );
-            s.delete("runtime", id)?;
-            Ok(json!({"ok":true,"message":"已移除登记，文件未删除"}))
+        ("GET", ["runtimes", id, "config"]) => crate::runtime_admin::config(&s, id).await,
+        ("PUT", ["runtimes", id, "config"]) => {
+            crate::runtime_admin::save_config(&s, id, &body).await
         }
+        ("GET", ["runtimes", id, "extensions"]) => crate::runtime_admin::extensions(&s, id).await,
+        ("POST", ["runtimes", id, "extensions"]) => {
+            anyhow::ensure!(body["confirmed"] == true, "请确认安装扩展");
+            let name = vstr(&body, "name")?.to_string();
+            let id = id.to_string();
+            let t = s.task(&format!("安装 PHP 扩展 {name}"), "extension")?;
+            let task = t.id.clone();
+            let st = s.clone();
+            let handle = tokio::spawn(async move {
+                let result = crate::runtime_admin::install_extension(&st, &id, &name, &task).await;
+                st.finish(&task, &result);
+            });
+            s.abort_handles
+                .lock()
+                .unwrap()
+                .insert(t.id.clone(), handle.abort_handle());
+            Ok(json!(t))
+        }
+        ("GET", ["runtimes", id, "uninstall"]) => crate::runtime_admin::uninstall_plan(&s, id),
+        ("DELETE", ["runtimes", id]) => crate::runtime_admin::uninstall(&s, id, &body).await,
         ("GET", ["tasks"]) => Ok(json!(s.list::<Task>("task")?)),
         ("GET", ["tasks", id]) => {
             let t = s.get::<Task>("task", id)?;
@@ -472,6 +520,69 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
 mod tests {
     use super::*;
     use tower::ServiceExt;
+    #[tokio::test]
+    async fn legacy_redetect_preserves_version_and_fills_workspace() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("project");
+        let backend = root.join("backend");
+        let front = root.join("admin");
+        std::fs::create_dir_all(backend.join("public")).unwrap();
+        std::fs::create_dir_all(&front).unwrap();
+        std::fs::write(backend.join("public/index.php"), "<?php").unwrap();
+        std::fs::write(
+            backend.join("composer.json"),
+            r#"{"require":{"php":">=8.2","topthink/framework":"^8"}}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            backend.join(".example.env"),
+            "DB_TYPE=mysql\nDB_NAME=ruoyi\n",
+        )
+        .unwrap();
+        std::fs::write(
+            front.join("package.json"),
+            r#"{"scripts":{"dev":"vite"},"devDependencies":{"vite":"^7"}}"#,
+        )
+        .unwrap();
+        let state = crate::state::Inner::open(temp.path().join("data"), false).unwrap();
+        let mut old = crate::detect::scan(&backend).unwrap();
+        old.id = "legacy".into();
+        old.php = "8.2".into();
+        old.manual = true;
+        old.needs_mysql = false;
+        let mut json = serde_json::to_value(old).unwrap();
+        for key in [
+            "workspace_root",
+            "frontend_path",
+            "frontend_port",
+            "frontend_script",
+            "frontend_proxy",
+            "node",
+            "database_init_file",
+        ] {
+            json.as_object_mut().unwrap().remove(key);
+        }
+        state.put("project", "legacy", &json).unwrap();
+        drop(state);
+        let state = crate::state::Inner::open(temp.path().join("data"), false).unwrap();
+        assert_eq!(
+            state
+                .get::<Project>("project", "legacy")
+                .unwrap()
+                .layout_version,
+            1
+        );
+        let result = dispatch(state, "projects/legacy/detect", &Method::POST, json!({}))
+            .await
+            .unwrap();
+        assert_eq!(result["php"], "8.2");
+        assert_eq!(result["needs_mysql"], true);
+        assert_eq!(
+            result["frontend_path"],
+            front.canonicalize().unwrap().to_string_lossy().as_ref()
+        );
+        assert!(!result["workspace_root"].as_str().unwrap().is_empty());
+    }
     #[tokio::test]
     async fn api_requires_auth() {
         let d = tempfile::tempdir().unwrap();

@@ -14,3 +14,6 @@ src-tauri/gen/
 *.db*
 .upgrade-private/
 !artifacts/
+
+__pycache__/
+*.pyc

@@ -324,19 +324,68 @@ pub async fn prepare_project(s: &State, p: &Project) -> Result<()> {
     ]
     .contains(&p.framework.as_str())
     {
-        crate::projects::env_update(
-            std::path::Path::new(&p.path),
-            &[
-                ("DB_CONNECTION", "mysql".into()),
-                ("DB_HOST", "127.0.0.1".into()),
-                ("DB_PORT", p.db_port.to_string()),
-                ("DB_DATABASE", p.database.clone()),
-                ("DB_USERNAME", username),
-                ("DB_PASSWORD", user_password),
-            ],
-        )?;
+        let mut values = vec![
+            ("DB_CONNECTION", "mysql".into()),
+            ("DB_HOST", "127.0.0.1".into()),
+            ("DB_PORT", p.db_port.to_string()),
+            ("DB_DATABASE", p.database.clone()),
+            ("DB_USERNAME", username.clone()),
+            ("DB_PASSWORD", user_password.clone()),
+        ];
+        if p.framework == "ThinkPHP" {
+            values.extend([
+                ("DB_TYPE", "mysql".into()),
+                ("DB_NAME", p.database.clone()),
+                ("DB_USER", username),
+                ("DB_PASS", user_password),
+            ]);
+        }
+        crate::projects::env_update(std::path::Path::new(&p.path), &values)?;
     }
     Ok(())
+}
+
+pub async fn initialize_project(s: &State, p: &Project, task: &str) -> Result<bool> {
+    if p.database_init_file.is_empty() || p.database_mode == "external" {
+        return Ok(false);
+    }
+    let root = std::path::Path::new(&p.path).canonicalize()?;
+    let path = root.join(&p.database_init_file).canonicalize()?;
+    anyhow::ensure!(
+        path.starts_with(&root) && path.is_file(),
+        "初始化脚本必须在后端项目目录内"
+    );
+    anyhow::ensure!(
+        path.metadata()?.len() <= 10 * 1024 * 1024,
+        "初始化脚本超过 10 MB，需使用数据库工具导入"
+    );
+    let c = s.get::<DbConnection>("connection", &p.id)?;
+    let pool = pool(s, &c).await?;
+    let tables: Vec<sqlx::mysql::MySqlRow> = sqlx::query("SHOW TABLES").fetch_all(&pool).await?;
+    if !tables.is_empty() {
+        anyhow::ensure!(
+            s.meta(&format!("database-initializing:{}", p.id))
+                .as_deref()
+                != Some("true"),
+            "上次初始化未完整结束，已保留数据；请先检查表结构或选择不执行初始化脚本"
+        );
+        s.log(task, "数据库已有数据表，保留现有数据，不执行初始脚本");
+        pool.close().await;
+        return Ok(false);
+    }
+    s.log(
+        task,
+        &format!("向空数据库导入初始化脚本 {}", p.database_init_file),
+    );
+    let sql = std::fs::read_to_string(path)?;
+    // Run with the project account, which has privileges only on this project's database.
+    s.set_meta(&format!("database-initializing:{}", p.id), "true")?;
+    let result = sqlx::raw_sql(&sql).execute(&pool).await;
+    pool.close().await;
+    result.context("数据库初始化未完成；已保留现有数据，请检查日志与表结构后再操作")?;
+    s.set_meta(&format!("database-initializing:{}", p.id), "false")?;
+    s.set_meta(&format!("database-initialized:{}", p.id), "true")?;
+    Ok(true)
 }
 
 pub async fn backup(s: &State, project: &Project, task: &str) -> Result<()> {

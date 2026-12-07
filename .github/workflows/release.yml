@@ -60,11 +60,16 @@ jobs:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: |
           set -euo pipefail
+          gh api "repos/$GH_REPO/contents/.github/release-notes/v0.1.0.md?ref=main" --jq .content | base64 --decode > "$RUNNER_TEMP/release-notes.md"
           # Keep an existing version tag immutable.
           if gh api "repos/$GH_REPO/git/ref/tags/v0.1.0" > "$RUNNER_TEMP/tag.json" 2>/dev/null; then
-            test "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["object"]["sha"])' "$RUNNER_TEMP/tag.json")" = "$SOURCE_SHA"
+            TAG_SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["object"]["sha"])' "$RUNNER_TEMP/tag.json")"
+            if test "$TAG_SHA" != "$SOURCE_SHA"; then
+              echo 'Version already tagged from a previous successful build; keeping that release unchanged.'
+              exit 0
+            fi
           fi
           if ! gh release view v0.1.0 >/dev/null 2>&1; then
-            gh release create v0.1.0 --target "$SOURCE_SHA" --prerelease --title 'PHP Quick Start 0.1.0 测试版' --notes-file .github/release-notes/v0.1.0.md
+            gh release create v0.1.0 --target "$SOURCE_SHA" --prerelease --title 'PHP Quick Start 0.1.0 测试版' --notes-file "$RUNNER_TEMP/release-notes.md"
           fi
           gh release upload v0.1.0 release-assets/* --clobber

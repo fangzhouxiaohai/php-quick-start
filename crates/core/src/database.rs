@@ -261,6 +261,9 @@ pub async fn prepare_project(s: &State, p: &Project) -> Result<()> {
         .max_connections(1)
         .connect_with(opts)
         .await?;
+    sqlx::raw_sql("SET SESSION sql_mode='NO_BACKSLASH_ESCAPES'")
+        .execute(&pool)
+        .await?;
     let db = identifier(&p.database)?;
     sqlx::query(&format!(
         "CREATE DATABASE IF NOT EXISTS {db} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
@@ -281,9 +284,10 @@ pub async fn prepare_project(s: &State, p: &Project) -> Result<()> {
     let user_password = s
         .secret(&format!("project-db:{}", p.id))
         .unwrap_or_else(|_| uuid::Uuid::new_v4().simple().to_string());
-    // Random alphanumeric passwords and restricted identifiers avoid SQL-mode dependent quoting.
-    sqlx::query(&format!(
-        "CREATE USER IF NOT EXISTS '{username}'@'127.0.0.1' IDENTIFIED BY '{user_password}'"
+    // Passwords may be user defined. Use a known SQL mode and an escaped literal.
+    sqlx::raw_sql(&format!(
+        "CREATE USER IF NOT EXISTS '{username}'@'127.0.0.1' IDENTIFIED BY {}",
+        crate::credentials::sql_literal(&user_password)
     ))
     .execute(&pool)
     .await?;

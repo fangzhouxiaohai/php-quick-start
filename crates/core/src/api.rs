@@ -415,6 +415,8 @@ pub async fn dispatch(s: AppState, path: &str, method: &Method, body: Value) -> 
             crate::services::operate(&s, id, operation, &body).await
         }
         ("POST", ["services", id, "config-rollback"]) => crate::services::rollback(&s, id).await,
+        ("GET", ["services", id, "credentials"]) => crate::credentials::info(&s, id),
+        ("PUT", ["services", id, "credentials"]) => crate::credentials::set(&s, id, &body).await,
         ("GET", ["services", id, "config"]) => crate::services::config(&s, id).await,
         ("PUT", ["services", id, "config"]) => crate::services::save_config(&s, id, &body).await,
         ("GET", ["services", id, "logs"]) => crate::services::logs(&s, id),

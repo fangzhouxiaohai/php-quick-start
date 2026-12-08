@@ -13,3 +13,5 @@ pub mod workspace;
 pub mod rewrite;
 pub mod services;
 pub mod settings_schema;
+
+pub mod credentials;

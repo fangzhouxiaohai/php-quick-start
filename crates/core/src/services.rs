@@ -91,7 +91,7 @@ fn process_index(children: &[OwnedProcess], svc: &Service) -> Option<usize> {
             .is_some_and(|l| l.bin == svc.launch.bin && l.args == svc.launch.args)
     })
 }
-async fn running(s: &State, svc: &Service) -> bool {
+pub async fn running(s: &State, svc: &Service) -> bool {
     let mut all = s.children.lock().await;
     all.get_mut(&svc.owner)
         .and_then(|v| process_index(v, svc).map(|i| &mut v[i]))
@@ -341,24 +341,9 @@ async fn shutdown_instance(s: &State, svc: &Service, child: &mut OwnedProcess) -
             pool.close().await;
         }
         "redis" => {
-            use tokio::io::{AsyncReadExt, AsyncWriteExt};
-            let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", svc.port)).await?;
-            socket
-                .write_all(b"*2\r\n$8\r\nSHUTDOWN\r\n$4\r\nSAVE\r\n")
-                .await?;
-            let mut response = [0; 1024];
-            if let Ok(Ok(n)) = tokio::time::timeout(
-                std::time::Duration::from_secs(3),
-                socket.read(&mut response),
-            )
-            .await
-            {
-                anyhow::ensure!(
-                    n == 0 || response[0] != b'-',
-                    "Redis 正常停止失败：{}",
-                    String::from_utf8_lossy(&response[..n])
-                );
-            }
+            let password = crate::credentials::redis_password(svc)?;
+            let mut client = crate::credentials::Redis::connect(svc.port, &password).await?;
+            client.command(&["SHUTDOWN", "SAVE"]).await?;
         }
         _ => {
             return shutdown(child).await;
@@ -858,8 +843,13 @@ mod tests {
 }
 
 fn rollback_file(s: &State, svc: &Service) -> Result<()> {
-    let backup =
+    let mut backup =
         std::fs::read(svc.config.with_extension("pqs-backup")).context("没有可用配置备份")?;
+    if svc.component == "redis" {
+        let password = crate::credentials::redis_password(svc)?;
+        backup =
+            crate::credentials::redis_config(&String::from_utf8(backup)?, &password)?.into_bytes();
+    }
     crate::state::atomic_private_file(&svc.config, &backup)?;
     let values = s
         .meta(&format!("service-backup-values:{}", svc.id))

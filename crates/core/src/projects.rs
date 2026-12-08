@@ -345,7 +345,7 @@ pub async fn start(s: &State, id: &str, task: &str) -> Result<()> {
             anyhow::ensure!(std::net::TcpListener::bind(("127.0.0.1",p.redis_port)).is_ok(),"Redis 端口占用");let r=runtime::find(s,"redis",&p.redis)?;s.set_meta(&format!("runtime:{}:redis",p.id),&r.id)?;let redis_data=dir.join("redis-data");std::fs::create_dir_all(&redis_data)?;
             let redis_config=dir.join("redis.conf");if !redis_config.exists(){private_file(&redis_config,b"# Project Redis configuration\n")?;}
             children.push(child(&r.bin,&[redis_config.to_string_lossy().into(),"--bind".into(),"127.0.0.1".into(),"--port".into(),p.redis_port.to_string(),"--dir".into(),redis_data.to_string_lossy().into(),"--protected-mode".into(),"yes".into()],&dir,&dir.join("redis.log")).await?);wait_port(p.redis_port).await?;
-            env_update(Path::new(&p.path),&[("REDIS_HOST","127.0.0.1".into()),("REDIS_PORT",p.redis_port.to_string())])?;
+            env_update(Path::new(&p.path),&[("REDIS_HOST","127.0.0.1".into()),("REDIS_PORT",p.redis_port.to_string()),("REDIS_PASSWORD",crate::credentials::redis_password_file(&redis_config)?)])?;
         }
     if p.install_composer {
         let composer = runtime::find(

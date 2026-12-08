@@ -1542,6 +1542,90 @@ fn unzip(archive: &Path, target: &Path) -> Result<PathBuf> {
         Ok(target.to_path_buf())
     }
 }
+/// 解析 Redis 官方源码的 Windows 兼容构建清单，按所选系列取最高补丁版本。
+///
+/// Windows 没有 Redis 官方发行包，只能使用第三方基于官方源码编译的 MSYS2 构建。
+/// 这里只接受解压即用的 `-Windows-x64-msys2.zip`，忽略草稿版本、cygwin 变体与带服务安装的变体。
+fn windows_redis_release(releases: &Value, branch: &str) -> Result<(String, String, Option<String>)> {
+    let prefix = format!("{branch}.");
+    let mut best: Option<(String, String, Option<String>)> = None;
+    for release in releases.as_array().into_iter().flatten() {
+        if release["draft"].as_bool() == Some(true) {
+            continue;
+        }
+        let Some(tag) = release["tag_name"].as_str() else {
+            continue;
+        };
+        if !tag.starts_with(&prefix) {
+            continue;
+        }
+        let Some(version) = parse_version(tag) else {
+            continue;
+        };
+        let Some(asset) = release["assets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|asset| {
+                asset["name"]
+                    .as_str()
+                    .is_some_and(|name| name.ends_with("-Windows-x64-msys2.zip"))
+            })
+        else {
+            continue;
+        };
+        let Some(url) = asset["browser_download_url"].as_str() else {
+            continue;
+        };
+        let sha = asset["digest"]
+            .as_str()
+            .and_then(|digest| digest.strip_prefix("sha256:"))
+            .map(|digest| digest.to_string());
+        let higher = best
+            .as_ref()
+            .is_none_or(|(current, _, _)| version_tuple(&version) > version_tuple(current));
+        if higher {
+            best = Some((version, url.to_string(), sha));
+        }
+    }
+    best.ok_or_else(|| {
+        anyhow::anyhow!(
+            "Windows 上没有 Redis {branch} 系列的官方源码兼容构建；请在运行环境中登记外部 Redis 服务器后重试"
+        )
+    })
+}
+
+async fn windows_redis_releases(s: &State) -> Result<Value> {
+    let mut all = Vec::new();
+    for page in 1..=2u32 {
+        let response = s
+            .http
+            .get(format!(
+                "https://api.github.com/repos/redis-windows/redis-windows/releases?per_page=100&page={page}"
+            ))
+            .send()
+            .await
+            .context("无法访问 Redis Windows 兼容构建发布页，请检查网络后重试，或在运行环境中登记外部 Redis")?;
+        anyhow::ensure!(
+            response.status().is_success(),
+            "Redis Windows 兼容构建发布接口返回 HTTP {}，请稍后重试或在运行环境中登记外部 Redis",
+            response.status()
+        );
+        let list: Value = response
+            .json()
+            .await
+            .context("Redis Windows 兼容构建发布信息格式异常")?;
+        let items = list
+            .as_array()
+            .context("Redis Windows 兼容构建发布信息格式异常")?;
+        all.extend(items.iter().cloned());
+        if items.len() < 100 {
+            break;
+        }
+    }
+    Ok(Value::Array(all))
+}
+
 async fn install_windows(
     s: &State,
     task: &str,
@@ -1567,7 +1651,12 @@ async fn install_windows(
         "mysql"=>{
             let j:Value=s.http.get(format!("https://formulae.brew.sh/api/formula/{}.json",if branch=="26.10"{"mysql".to_string()}else{format!("mysql@{branch}")})).send().await?.error_for_status()?.json().await?;let v=j["versions"]["stable"].as_str().context("MySQL 版本元数据缺失")?.to_string();(v.clone(),format!("https://cdn.mysql.com/Downloads/MySQL-{branch}/mysql-{v}-winx64.zip"),None,"bin/mysqld.exe")
         },
-        "redis"=>anyhow::bail!("Windows 上的精确官方 Redis 版本需要 WSL / 容器；当前版本请连接外部 Redis，不能把非官方 redis-server.exe 当作官方版本"),
+        "redis"=>{
+            s.log(task,"Windows 没有 Redis 官方发行包，改为安装 Redis 官方源码的 Windows 兼容构建");
+            let releases=windows_redis_releases(s).await?;
+            let (version,url,sha)=windows_redis_release(&releases,branch)?;
+            (version,url,sha,"redis-server.exe")
+        },
         _=>anyhow::bail!("组件无 Windows 安装方案")
     };
     let archive = scratch.join("download.zip");
@@ -1612,7 +1701,11 @@ async fn install_windows(
         component: component.into(),
         version,
         bin: bin.to_string_lossy().into(),
-        source: format!("官方 Windows 发行包 · {url}"),
+        source: if component == "redis" {
+            format!("官方源码的 Windows 兼容构建（第三方）· {url}")
+        } else {
+            format!("官方 Windows 发行包 · {url}")
+        },
         managed: true,
     };
     let arg = if component == "nginx" {
@@ -1620,15 +1713,17 @@ async fn install_windows(
     } else {
         "--version"
     };
+    let hint = if component == "redis" {
+        "Redis Windows 兼容构建无法运行，请确认系统为 x64，或在运行环境中登记外部 Redis"
+    } else {
+        "组件不能运行，请安装相应的微软 VC++ 运行库"
+    };
     let output = Command::new(&r.bin)
         .arg(arg)
         .output()
         .await
-        .context("组件无法运行，请检查微软 VC++ 运行库")?;
-    anyhow::ensure!(
-        output.status.success(),
-        "组件不能运行，请安装相应的微软 VC++ 运行库"
-    );
+        .context(hint)?;
+    anyhow::ensure!(output.status.success(), "{hint}");
     s.put("runtime", &r.id, &r)?;
     Ok(r)
 }
@@ -1691,6 +1786,68 @@ mod tests {
         assert_eq!(parse_version("PHP 8.4.16 (cli)"), Some("8.4.16".into()));
         assert!(matches("5.6.40", "5.6"));
         assert!(!matches("8.4.1", "8.0"));
+    }
+    fn redis_release_fixture() -> Value {
+        json!([
+            {"tag_name":"8.12.1","draft":false,"assets":[
+                {"name":"Redis-8.12.1-Windows-x64-msys2.zip","browser_download_url":"https://example.invalid/8.12.1-msys2.zip","digest":"sha256:aaa"},
+                {"name":"Redis-8.12.1-Windows-x64-cygwin.zip","browser_download_url":"https://example.invalid/8.12.1-cygwin.zip","digest":"sha256:bbb"}
+            ]},
+            {"tag_name":"7.4.11","draft":false,"assets":[
+                {"name":"Redis-7.4.11-Windows-x64-msys2.zip","browser_download_url":"https://example.invalid/7.4.11.zip","digest":"sha256:eee"}
+            ]},
+            {"tag_name":"7.4.10","draft":true,"assets":[
+                {"name":"Redis-7.4.10-Windows-x64-msys2.zip","browser_download_url":"https://example.invalid/7.4.10.zip","digest":"sha256:fff"}
+            ]},
+            {"tag_name":"7.4.9","draft":false,"assets":[
+                {"name":"Redis-7.4.9-Windows-x64-msys2-with-Service.zip","browser_download_url":"https://example.invalid/7.4.9-service.zip","digest":"sha256:ccc"},
+                {"name":"Redis-7.4.9-Windows-x64-msys2.zip","browser_download_url":"https://example.invalid/7.4.9.zip","digest":"sha256:ddd"}
+            ]},
+            {"tag_name":"7.2.16","draft":false,"assets":[
+                {"name":"Redis-7.2.16-Windows-x64-msys2.zip","browser_download_url":"https://example.invalid/7.2.16.zip","digest":"sha256:ggg"}
+            ]}
+        ])
+    }
+    #[test]
+    fn windows_redis_picks_highest_patch_of_series() {
+        let releases = redis_release_fixture();
+        let (version, url, sha) = windows_redis_release(&releases, "7.4").unwrap();
+        assert_eq!(version, "7.4.11");
+        assert_eq!(url, "https://example.invalid/7.4.11.zip");
+        assert_eq!(sha.as_deref(), Some("eee"));
+        let (version, _, _) = windows_redis_release(&releases, "7.2").unwrap();
+        assert_eq!(version, "7.2.16");
+        let (version, _, _) = windows_redis_release(&releases, "8.12").unwrap();
+        assert_eq!(version, "8.12.1");
+    }
+    #[test]
+    fn windows_redis_skips_draft_and_other_variants() {
+        let releases = redis_release_fixture();
+        let (version, url, _) = windows_redis_release(&releases, "7.4").unwrap();
+        assert_ne!(version, "7.4.10", "草稿版本不能安装");
+        assert_ne!(version, "7.4.9", "存在更高补丁时必须选择更高版本");
+        assert!(!url.contains("with-Service"), "带服务安装的变体不是解压即用包");
+        assert!(!url.contains("cygwin"), "cygwin 变体不作为默认分发");
+    }
+    #[test]
+    fn windows_redis_reports_missing_series() {
+        let releases = redis_release_fixture();
+        let error = windows_redis_release(&releases, "5.0").unwrap_err();
+        let text = format!("{error:#}");
+        assert!(text.contains("5.0"), "错误信息应包含所请求的版本系列：{text}");
+        assert!(text.contains("外部 Redis"), "错误信息应给出可行的替代方案：{text}");
+    }
+    #[test]
+    fn windows_redis_without_digest_stays_installable() {
+        let releases = json!([
+            {"tag_name":"7.4.2","draft":false,"assets":[
+                {"name":"Redis-7.4.2-Windows-x64-msys2.zip","browser_download_url":"https://example.invalid/7.4.2.zip"}
+            ]}
+        ]);
+        let (version, url, sha) = windows_redis_release(&releases, "7.4").unwrap();
+        assert_eq!(version, "7.4.2");
+        assert_eq!(url, "https://example.invalid/7.4.2.zip");
+        assert!(sha.is_none(), "缺少摘要时应返回空摘要，由下载阶段记录未校验");
     }
     #[test]
     fn hostile_archive() {

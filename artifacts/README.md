@@ -1,11 +1,11 @@
 # 安装包
 
-当前版本为 [0.2.3 测试版](https://github.com/fangzhouxiaohai/php-quick-start/releases/tag/v0.2.3)。
+当前版本为 [0.2.4 测试版](https://github.com/fangzhouxiaohai/php-quick-start/releases/tag/v0.2.4)。
 
-- `php-quick-start-0.2.3-windows-x64-setup.exe`：Windows x64 NSIS 安装程序。
-- `php-quick-start-0.2.3-macos-universal.dmg`：Intel / Apple Silicon 双架构，最低 macOS 12。打开后拖入 Applications。
+- `php-quick-start-0.2.4-windows-x64-setup.exe`：Windows x64 NSIS 安装程序，本机 Windows 11 x64 构建，已做静默安装 / 卸载检查。
+- 0.2.3 及更早版本的 macOS Universal 安装包保留在仓库中；0.2.4 的 macOS 安装包尚未在本轮环境（Windows）构建。
 
-旧版本安装包与发布记录保留。Windows 包通过 Windows runner 构建和安装检查后发布；当前构建进度以 Actions 为准。
+安装包未包含运行环境，PHP / Nginx / MySQL / Redis 仍按需下载。Windows 的 Redis 使用官方源码的 Windows 兼容构建（第三方发布），详情见 README 与 docs/DELIVERY_REPORT_0.2.4.md。
 
 Windows 未签名，Mac 采用 ad-hoc 签名且未公证。完整功能与验收边界见 README 和 docs/IMPLEMENTATION_STATUS.md。
 

@@ -1,6 +1,6 @@
 {
   "name": "php-quick-start",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "test": "playwright test",
     "server": "cargo run -p pqs-core --bin pqs-server --",
     "package:mac": "tauri build --bundles app,dmg",
+    "package:windows": "tauri build --bundles nsis",
     "test:core": "cargo test -p pqs-core",
     "check": "vue-tsc --noEmit"
   },

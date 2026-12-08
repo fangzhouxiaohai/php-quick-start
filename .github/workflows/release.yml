@@ -60,9 +60,16 @@ jobs:
           test "${#installers[@]}" -eq 1
           cp "${installers[0]}" release-assets/php-quick-start-$VERSION-windows-x64-setup.exe
           shasum -a 256 -c artifacts/SHA256SUMS
-          cp artifacts/php-quick-start-$VERSION-macos-universal.dmg release-assets/
+          if test -f "artifacts/php-quick-start-$VERSION-macos-universal.dmg"; then
+            cp "artifacts/php-quick-start-$VERSION-macos-universal.dmg" release-assets/
+          else
+            echo "artifacts 中没有 $VERSION 的 macOS 安装包，本次只发布 Windows 安装程序"
+          fi
           cd release-assets
-          sha256sum *.exe *.dmg > SHA256SUMS
+          shopt -s nullglob
+          assets=(*.exe *.dmg)
+          test "${#assets[@]}" -gt 0
+          sha256sum "${assets[@]}" | sort -k2 > SHA256SUMS
       - name: Publish prerelease
         shell: bash
         env:

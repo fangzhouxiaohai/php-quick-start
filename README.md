@@ -2,7 +2,7 @@
 
 导入 PHP 项目，检测所需环境，确认后安装并启动。桌面客户端与服务器网页端共用 Rust 核心。
 
-当前为 **0.2.3 可运行测试版**，不代表 [完整开发计划](DEVELOPMENT_PLAN.md) 已全部完成。实际交付范围、平台验证与剩余工作见 [开发状态](docs/IMPLEMENTATION_STATUS.md)。
+当前为 **0.2.4 可运行测试版**，不代表 [完整开发计划](DEVELOPMENT_PLAN.md) 已全部完成。实际交付范围、平台验证与剩余工作见 [开发状态](docs/IMPLEMENTATION_STATUS.md)。
 
 ## 安装包下载
 
@@ -15,6 +15,8 @@ Windows x64 安装程序与 macOS Universal 安装包发布在 [GitHub Releases]
 安装包采用本机 ad-hoc 签名，尚未使用 Apple Developer ID 签名、公证。通过网络下载后，macOS 可能要求在“系统设置 → 隐私与安全性”中明确允许打开。
 
 运行环境按需下载，不包含在 DMG 中。当前 macOS 的 PHP / Nginx 使用官方源码构建，需要 Xcode Command Line Tools；MySQL 下载官方平台包。首次安装会比后续启动耗时，日志展示下载和编译过程。支持添加已有的完整 PHP、Nginx、MySQL 环境。
+
+Windows 没有 Redis 官方发行包，软件安装 Redis 时使用官方源码的 Windows x64 兼容构建（第三方发布，MSYS2 编译），下载后按发布页提供的 SHA-256 校验，来源在运行环境列表中标注为“官方源码的 Windows 兼容构建（第三方）”。需要精确官方 Redis 的用户可登记已有的 WSL、容器或远程 Redis 实例。
 
 关闭窗口后应用保留在托盘，项目与计划任务继续运行；从托盘菜单可重新打开或退出。退出应用会停止其管理的本地服务。电脑关机、休眠或应用退出期间不执行计划任务。
 
@@ -53,7 +55,7 @@ MySQL / Redis 实例行与配置窗口提供“密码”设置。MySQL 可选择
 - Let's Encrypt / ZeroSSL ACME 接入，默认 SSL 申请意图、Nginx TLS 部署及续期任务代码。真实签发取决于域名、端口与 CA 验证条件；本轮未取得公网域名，不能标注已完成真实 CA 验收。
 - 独立服务器 HTTP 服务、管理员登录、会话失效、来源校验、加密凭据与单实例锁。
 
-版本目录涵盖 PHP 5.6+、MySQL 5.7+、Redis 5.0+ 等系列；**可见版本不等于每个操作系统 / 架构组合都已验证**。旧 PHP 在现代 macOS 上、MySQL 5.7 在 Apple Silicon 上、Windows 原生 Redis 等兼容工作仍需完成。
+版本目录涵盖 PHP 5.6+、MySQL 5.7+、Redis 5.0+ 等系列；**可见版本不等于每个操作系统 / 架构组合都已验证**。旧 PHP 在现代 macOS 上、MySQL 5.7 在 Apple Silicon 上仍需完成兼容验证；Windows 的 Redis 使用第三方兼容构建，不是 Redis 官方发行包，且目前只提供 x64。
 
 ## 本地开发
 
@@ -125,6 +127,9 @@ cargo test -p pqs-core install_lego_cli -- --ignored --nocapture
 ```sh
 rustup target add x86_64-apple-darwin aarch64-apple-darwin
 npm run tauri build -- --target universal-apple-darwin --bundles app,dmg
+
+# Windows x64 安装程序（NSIS），需在 Windows 上执行
+npm run package:windows
 ```
 
 GitHub Actions 配置了 Windows、macOS、Ubuntu 的核心测试和桌面构建；流水线通过只表示对应构建 / 测试通过，不代替真实系统运行时与历史版本兼容验收。

@@ -25,6 +25,32 @@ fn effective_php(p: &Project) -> String {
     }
 }
 
+/// Redis 的 Windows 兼容构建按 POSIX 规则解析命令行：带盘符的绝对路径会被当成相对路径
+/// 并拼接到进程当前目录之后，导致找不到配置文件。这里统一以实例目录为工作目录，
+/// 配置与数据目录只传相对路径，Windows 与 Unix 行为一致。
+pub(crate) fn redis_args(port: u16) -> Vec<String> {
+    vec![
+        "redis.conf".into(),
+        "--bind".into(),
+        "127.0.0.1".into(),
+        "--port".into(),
+        port.to_string(),
+        "--dir".into(),
+        "redis-data".into(),
+        "--protected-mode".into(),
+        "yes".into(),
+    ]
+}
+
+/// 计划面板中的处理方式文案。Windows 上的 Redis 只有第三方兼容构建，必须如实标注。
+pub(crate) fn install_action(component: &str, windows: bool) -> &'static str {
+    if windows && component == "redis" {
+        "下载安装（Windows 兼容构建）"
+    } else {
+        "下载安装"
+    }
+}
+
 pub async fn plan(s: &State, p: &Project) -> Result<Value> {
     detect::validate(p)?;
     crate::rewrite::validate(p)?;
@@ -64,7 +90,7 @@ pub async fn plan(s: &State, p: &Project) -> Result<Value> {
             },
         ));
     }
-    let rows=components.iter().map(|(c,v)|{let r=installed.iter().find(|r|r.component==*c&&runtime::matches(&r.version,v));json!({"component":c,"version":v,"installed":r.is_some(),"actual":r.map(|r|&r.version),"action":if r.is_some(){"复用"}else{"下载安装"}})}).collect::<Vec<_>>();
+    let rows=components.iter().map(|(c,v)|{let r=installed.iter().find(|r|r.component==*c&&runtime::matches(&r.version,v));json!({"component":c,"version":v,"installed":r.is_some(),"actual":r.map(|r|&r.version),"action":if r.is_some(){"复用"}else{install_action(c,cfg!(windows))}})}).collect::<Vec<_>>();
     let mut extensions = vec![];
     let mut compatible = p.detected["php_constraints"]
         .as_array()
@@ -148,8 +174,12 @@ pub fn local_browser_url(s: &State, p: &Project) -> String {
     )
 }
 pub fn nginx_config(p: &Project, dir: &Path, upstream: u16, cert: Option<(&str, &str)>) -> String {
+    // Windows 的 canonicalize 会返回 \\?\ 前缀，Nginx 无法识别这种形式，写入配置前必须去掉。
     let q = |s: &str| {
-        s.replace('\\', "/")
+        s.strip_prefix(r"\\?\UNC\")
+            .map(|rest| format!("//{rest}"))
+            .unwrap_or_else(|| s.strip_prefix(r"\\?\").unwrap_or(s).to_string())
+            .replace('\\', "/")
             .replace('"', "\\\"")
             .replace('$', "\\$")
     };
@@ -325,6 +355,16 @@ pub async fn start(s: &State, id: &str, task: &str) -> Result<()> {
     let dir = s.root.join("instances").join(id);
     std::fs::create_dir_all(dir.join("challenge"))?;
     std::fs::create_dir_all(dir.join("logs"))?;
+    // Windows 版 Nginx 只创建末级临时目录，父目录不存在时 -t 校验直接失败。
+    for temp in [
+        "client_temp",
+        "fastcgi_temp",
+        "temp/proxy_temp",
+        "temp/uwsgi_temp",
+        "temp/scgi_temp",
+    ] {
+        std::fs::create_dir_all(dir.join(temp))?;
+    }
     let mut children = vec![];
     let result:Result<()>=async {
         if p.needs_mysql&&p.database_mode=="external"{let c=s.get::<crate::database::DbConnection>("connection",id)?;let pool=crate::database::pool(s,&c).await.context("现有数据库连接失败，请修改连接配置")?;pool.close().await;}
@@ -344,7 +384,7 @@ pub async fn start(s: &State, id: &str, task: &str) -> Result<()> {
         if p.needs_redis {
             anyhow::ensure!(std::net::TcpListener::bind(("127.0.0.1",p.redis_port)).is_ok(),"Redis 端口占用");let r=runtime::find(s,"redis",&p.redis)?;s.set_meta(&format!("runtime:{}:redis",p.id),&r.id)?;let redis_data=dir.join("redis-data");std::fs::create_dir_all(&redis_data)?;
             let redis_config=dir.join("redis.conf");if !redis_config.exists(){private_file(&redis_config,b"# Project Redis configuration\n")?;}
-            children.push(child(&r.bin,&[redis_config.to_string_lossy().into(),"--bind".into(),"127.0.0.1".into(),"--port".into(),p.redis_port.to_string(),"--dir".into(),redis_data.to_string_lossy().into(),"--protected-mode".into(),"yes".into()],&dir,&dir.join("redis.log")).await?);wait_port(p.redis_port).await?;
+            children.push(child(&r.bin,&redis_args(p.redis_port),&dir,&dir.join("redis.log")).await?);wait_port(p.redis_port).await?;
             env_update(Path::new(&p.path),&[("REDIS_HOST","127.0.0.1".into()),("REDIS_PORT",p.redis_port.to_string()),("REDIS_PASSWORD",crate::credentials::redis_password_file(&redis_config)?)])?;
         }
     if p.install_composer {
@@ -653,5 +693,44 @@ mod tests {
     fn router_blocks_secrets() {
         assert!(router_script().contains("composer.lock"));
         assert!(router_script().contains("http_response_code(403)"));
+    }
+    #[test]
+    fn nginx_config_drops_windows_verbatim_prefix() {
+        let p = Project {
+            port: 8099,
+            document_root: r"\\?\C:\proj\public".into(),
+            path: r"\\?\C:\proj".into(),
+            ..Default::default()
+        };
+        let conf = nginx_config(&p, Path::new(r"C:\data\instances\x"), 9000, None);
+        assert!(!conf.contains("//?/"), "Nginx 无法识别 Windows 扩展长度前缀");
+        assert!(conf.contains(r#"root "C:/proj/public""#), "网站根目录必须写成可识别的形式");
+    }
+
+    #[test]
+    fn redis_arguments_stay_relative() {
+        let args = redis_args(6380);
+        for arg in &args {
+            assert!(
+                !arg.contains(':') && !arg.contains('\\'),
+                "Redis 兼容构建不接受带盘符或反斜杠的参数：{arg}"
+            );
+        }
+        assert_eq!(args.first().map(String::as_str), Some("redis.conf"));
+        assert_eq!(args.last().map(String::as_str), Some("yes"));
+        assert!(args.windows(2).any(|w| w == ["--port", "6380"]));
+        assert!(args.windows(2).any(|w| w == ["--dir", "redis-data"]));
+    }
+
+    #[test]
+    fn plan_labels_windows_redis_honestly() {
+        assert_eq!(
+            install_action("redis", true),
+            "下载安装（Windows 兼容构建）",
+            "Windows 上没有 Redis 官方发行包，计划必须写明实际安装的是兼容构建"
+        );
+        assert_eq!(install_action("redis", false), "下载安装");
+        assert_eq!(install_action("mysql", true), "下载安装");
+        assert_eq!(install_action("php", false), "下载安装");
     }
 }

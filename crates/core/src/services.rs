@@ -204,6 +204,15 @@ pub async fn create(s: &State, id: &str) -> Result<Value> {
     match c {
         "nginx" => {
             std::fs::create_dir_all(dir.join("www"))?;
+            // Windows 版 Nginx 不会递归创建临时目录，父目录缺失会让配置校验失败。
+            for temp in [
+                "client_temp",
+                "temp/proxy_temp",
+                "temp/uwsgi_temp",
+                "temp/scgi_temp",
+            ] {
+                std::fs::create_dir_all(dir.join(temp))?;
+            }
             private_file(
                 &dir.join("www/index.html"),
                 "<!doctype html><meta charset=\"utf-8\"><title>Nginx</title><h1>Nginx 已启动</h1>"
@@ -221,15 +230,13 @@ pub async fn create(s: &State, id: &str) -> Result<Value> {
         }
         "redis" => {
             std::fs::create_dir_all(dir.join("data"))?;
+            // Redis 的 Windows 兼容构建按 POSIX 规则解析路径，进程工作目录已设为实例目录，
+            // 因此配置只写相对路径，避免盘符被当成相对路径拼接。
             private_file(
                 &path,
-                format!(
-                    "bind 127.0.0.1\nprotected-mode yes\nport {port}\ndir \"{}/data\"\n",
-                    dir.display()
-                )
-                .as_bytes(),
+                format!("bind 127.0.0.1\nprotected-mode yes\nport {port}\ndir \"data\"\n").as_bytes(),
             )?;
-            launch.args = vec![path.to_string_lossy().into()];
+            launch.args = vec!["redis.conf".into()];
         }
         "mysql" => {
             private_file(&path, b"[mysqld]\n")?;
